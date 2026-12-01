@@ -118,7 +118,7 @@ Top-level keys in `hooks.json` (and `hooks.template.json`) are **named hook grou
     ],
     "PostToolUse": [
       {
-        "matcher": "^(invoke_subagent|write_to_file|replace_file_content|multi_replace_file_content|write_file|edit_file)$",
+        "matcher": "^(invoke_subagent|write_to_file|replace_file_content|multi_replace_file_content|write_file|edit_file|view_file|view_file_outline|view_code_item|read_file)$",
         "hooks": [
           {
             "type": "command",
@@ -170,9 +170,14 @@ When executing hook handlers, Antigravity establishes clear boundaries between t
 
 Within any hook definition list:
 - **`type`**: Execution handler type. Currently only `"command"` is supported. Defaults to `"command"`.
-- **`command`**: Command line string executed as a child process. Hook inputs are passed via standard input (`stdin`), and hook responses are captured from standard output (`stdout`).
+- **`command`**: Command line string executed as a child process (run via `sh -c` on Unix, `cmd /c` on Windows). `~` is expanded to the home directory. Hook inputs are passed via standard input (`stdin`), and hook responses are captured from standard output (`stdout`).
 - **`timeout`**: Maximum execution time in seconds. Defaults to `30` seconds if not specified.
 - **`enabled`**: Boolean flag indicating if the hook or group is active. Defaults to `true`.
+
+### Current Limitations
+
+- Only `type: "command"` is currently supported (no HTTP or prompt hooks yet).
+- Hooks run synchronously and block the agent loop (no async execution).
 
 ### Matcher Rules (`PreToolUse` & `PostToolUse`)
 
@@ -423,6 +428,7 @@ Same as `PreInvocation` input fields (`invocationNum`, `initialNumSteps`, `hookE
 - **`permissionOverrides` (`string[]`, optional)**: Array of permission strings granted for subsequent actions (e.g. `["command(npm test)", "read_file(/path/*)"]`).
 - **`overwrite` (`object`, optional)**: Object specifying tool input arguments to override before tool execution.
   - **Sequential Shallow Merge**: When multiple hooks execute in a pipeline, their `overwrite` dictionaries are shallow-merged sequentially in pipeline order (`tool_input.update(hook_res.overwrite)`). Later hooks override overlapping keys from earlier hooks. If the final merged dictionary is non-empty, it is included in the output `{"overwrite": merged_overwrites}`.
+  - **Agent Replay Notice**: Because the agent replays the tool call it originally emitted, when `overwrite` modifies arguments the tool result is prefixed with a notice telling the agent that a hook rewrote them, naming the keys that changed.
   - **Use Cases & Scenarios**:
     1. **Parameter Hardening & Safe Defaults**: Enforcing required security or non-interactive flags (e.g. appending `--ci` or `--batch` to `CommandLine`, capping timeouts or `WaitMsBeforeAsync`).
     2. **Path Sanitization & Sandbox Redirection**: Rewriting target file paths (e.g. redirecting writes from sensitive system directories to `.scratch/` or workspace-relative directories).
@@ -700,6 +706,7 @@ class HookContext:
 @dataclass
 class HookResult:
     injected_steps: list[dict[str, Any]] = field(default_factory=list)
+    # Note: "block" is an internal HookEngine backward-compatibility alias for Stop (mapped to "continue"), not an official Antigravity output decision.
     decision: str | None = None  # "allow" | "deny" | "ask" | "auto_approve" | "force_ask" | "deny_unless_prior_grant" | "force_continue" | "terminate" | "block"
     reason: str | None = None
     additional_context: str | None = None
