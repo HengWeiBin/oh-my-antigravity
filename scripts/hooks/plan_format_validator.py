@@ -4,6 +4,7 @@ import re
 
 from scripts.hooks.engine import BaseHook
 from scripts.hooks.models import HookContext, HookResult
+from scripts.hooks.utils import resolve_path
 
 # Required sections for a valid plan
 REQUIRED_SECTIONS = [
@@ -15,7 +16,9 @@ REQUIRED_SECTIONS = [
 CHECKBOX_RE = re.compile(r"^\s*[-*]\s+\[([ xX~])\]\s+", re.MULTILINE)
 
 
-def check_plan_format(tool_name: str, tool_input: dict, tool_response: dict | None) -> str | None:
+def check_plan_format(
+    tool_name: str, tool_input: dict, tool_response: dict | None, cwd: str = ""
+) -> str | None:
     """
     After writing to .omo/plans/, validates plan format.
     Returns feedback string if plan is malformed.
@@ -53,8 +56,9 @@ def check_plan_format(tool_name: str, tool_input: dict, tool_response: dict | No
     if tool_name in ("write_to_file", "write_file") and not tool_input.get("Append"):
         content = tool_input.get("CodeContent") or tool_input.get("Content") or tool_input.get("content") or ""
     else:
+        resolved_target = resolve_path(target_file, cwd or None)
         try:
-            with open(target_file, "r", encoding="utf-8") as f:
+            with open(resolved_target, "r", encoding="utf-8") as f:
                 content = f.read()
         except Exception:  # noqa: BLE001
             return None
@@ -111,7 +115,7 @@ class PlanFormatValidatorHook(BaseHook):
             "edit_file",
         ]:
             return HookResult()
-        warning = check_plan_format(context.tool_name, context.tool_input, None)
+        warning = check_plan_format(context.tool_name, context.tool_input, None, cwd=context.cwd)
         if warning:
             return HookResult(additional_context=warning)
         return HookResult()

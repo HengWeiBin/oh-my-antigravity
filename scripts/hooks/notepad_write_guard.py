@@ -4,9 +4,10 @@ import os
 
 from scripts.hooks.engine import BaseHook
 from scripts.hooks.models import HookContext, HookResult
+from scripts.hooks.utils import resolve_path
 
 
-def check_notepad_write_guard(tool_name: str, tool_input: dict) -> dict | None:
+def check_notepad_write_guard(tool_name: str, tool_input: dict, cwd: str = "") -> dict | None:
     """
     Returns a denial dict if the write would destructively shrink a notepad file >50%.
     Returns None to allow the write.
@@ -38,11 +39,13 @@ def check_notepad_write_guard(tool_name: str, tool_input: dict) -> dict | None:
         or ""
     )
 
-    if not os.path.exists(target_file):
+    resolved_target = resolve_path(target_file, cwd or None)
+
+    if not os.path.exists(resolved_target):
         return None
 
     try:
-        with open(target_file, "r", encoding="utf-8") as f:
+        with open(resolved_target, "r", encoding="utf-8") as f:
             old_content = f.read()
     except Exception:  # noqa: BLE001
         return None
@@ -74,7 +77,7 @@ class NotepadWriteGuardHook(BaseHook):
     def execute(self, context: HookContext) -> HookResult:
         if context.tool_name not in ("write_to_file", "write_file"):
             return HookResult(decision="allow")
-        res = check_notepad_write_guard(context.tool_name, context.tool_input)
+        res = check_notepad_write_guard(context.tool_name, context.tool_input, cwd=context.cwd)
         if res:
             return HookResult(decision=res.get("decision", "deny"), reason=res.get("reason"))
         return HookResult(decision="allow")

@@ -107,19 +107,32 @@ def parse_skill_commands(prompt: str) -> list[str]:
 def is_mcp_configured_in_file(path: str, server_name: str) -> bool:
     return False
 
-def check_mcp_active(workspaces: list[str]) -> bool:
+def _has_codegraph_in_config(mcp_cfg: str) -> bool:
+    if not os.path.isfile(mcp_cfg):
+        return False
+    try:
+        with open(mcp_cfg, "r", encoding="utf-8") as f:
+            return "codegraph" in f.read()
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def check_mcp_active(workspaces: list[str], home_dir: str | None = None) -> bool:
     for wp in workspaces:
         if os.path.isdir(os.path.join(wp, ".gemini/antigravity/mcp/codegraph")):
             return True
         for p in [".agents/mcp_config.json", ".gemini/antigravity/mcp_config.json", ".gemini/config/mcp_config.json"]:
-            mcp_cfg = os.path.join(wp, p)
-            if os.path.isfile(mcp_cfg):
-                try:
-                    with open(mcp_cfg, "r", encoding="utf-8") as f:
-                        if "codegraph" in f.read():
-                            return True
-                except Exception:  # noqa: BLE001, S110
-                    pass
+            if _has_codegraph_in_config(os.path.join(wp, p)):
+                return True
+
+    base_home = home_dir if home_dir is not None else get_home_dir()
+    if base_home:
+        if os.path.isdir(os.path.join(base_home, ".gemini/antigravity/mcp/codegraph")):
+            return True
+        for p in [".gemini/antigravity/mcp_config.json", ".gemini/config/mcp_config.json"]:
+            if _has_codegraph_in_config(os.path.join(base_home, p)):
+                return True
+
     return False
 
 def check_codegraph_dir_exists(workspaces: list[str], cwd: str) -> bool:

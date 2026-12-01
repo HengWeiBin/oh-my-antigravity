@@ -119,6 +119,7 @@ Static agent definitions begin with a YAML frontmatter block enclosed between tr
 | `subagent` | `boolean` | `true` | If `true`, allows invocation via the `invoke_subagent` tool. Set to `false` for main-only controllers. |
 | `model` | `string` | `inherit` | Model tier used when invoked: `inherit`, `flash`, `flash_lite`, `pro`, or specific model IDs. |
 | `commandExecutionPolicy` | `string` | `sandbox` | Auto-execution policy for shell commands: `off`, `auto`, `eager`, `sandbox`. |
+| `permissionMode` | `string` | `default` *(optional)* | Configures the agent's baseline permission mode alongside `commandExecutionPolicy` (e.g. `default`, `acceptEdits` / `accept-edits`, `plan`, `auto`). |
 | `inheritMcp` | `boolean` | `true` | When `true`, inherits Model Context Protocol (MCP) servers and tools registered in the parent session. *(Standard YAML frontmatter property; distinct from `enable_mcp_tools` which applies to `define_subagent`)*. |
 | `inheritCustomizations` | `boolean` | `true` | When `true`, inherits project-level rules, system instructions, and workspace customizations from the active project. |
 | `mcpServers` | `object[]` | `[]` | Custom Model Context Protocol (MCP) servers configured specifically for this subagent. |
@@ -129,7 +130,7 @@ Static agent definitions begin with a YAML frontmatter block enclosed between tr
 > - `workspace`: Workspace isolation mode (`inherit`, `branch`, or `share`) is a runtime parameter passed to the `invoke_subagent` tool call (see [Workspace Isolation Modes](#workspace-isolation-modes-workspace)) and **MUST NOT** be placed inside the YAML frontmatter of a static `.md` agent definition.
 > - `inheritMcp`: Use `inheritMcp: true` in static YAML frontmatter. `enable_mcp_tools: true` / `EnableMCPTools` is specifically the parameter for programmatic dynamic agents via `define_subagent`.
 
-### Frontier Models & Reasoning Tiers (`v2.31.0–v2.34.0`)
+### Frontier Models & Reasoning Tiers (`v2.31.0–v2.36.0`)
 
 Antigravity provides access to frontier reasoning models from Google DeepMind and partners. Models can be selected via YAML frontmatter `model:` or at runtime:
 
@@ -139,6 +140,9 @@ Antigravity provides access to frontier reasoning models from Google DeepMind an
   - Flagship frontier reasoning model. Engineered for complex architectural design, subtle concurrency bugs, multi-repository refactoring, and large-scale formal reasoning.
   - Thinking Levels: `Low`, `Medium`, `High`.
   - Availability: Google AI Ultra.
+- **`Gemini 4 Neon`** (`gemini-4-neon`):
+  - Balanced flagship coding and agentic model positioned between Carbon and Hydrogen. Engineered for complex real-world coding, repo-level refactoring, debugging, and agent harnesses; serves as the default Planner/Orchestrator model.
+  - Thinking Levels: `Low`, `Medium`, `High` (default), and `Extra` (`xhigh`).
 - **`Gemini 4 Argon`**:
   - Balanced frontier reasoning model combining deep analysis with rapid response times. Ideal for tricky algorithms, root-cause investigation, and deep code reviews.
   - Thinking Levels: `Low`, `Medium`, `High`.
@@ -158,10 +162,10 @@ Antigravity provides access to frontier reasoning models from Google DeepMind an
 - **`flash_lite`** (Ultra-Low Latency & High-Frequency Workers): Designed for lightweight, sub-second latency tasks such as fast triage, classification, simple status checks, or atomic single-turn queries where token economy and responsiveness are paramount.
 - **`pro`**: High reasoning capacity and advanced architectural decomposition. Reserved for deep architectural review, heavy planning trade-offs, or strategic advisors when explicitly needed (e.g., `oracle`).
 
-#### Orchestrator Two-Phase Mode (`Orchestrator (Carbon)` & `Orchestrator (Argon)`)
+#### Orchestrator Two-Phase Mode (`Orchestrator (Neon)`, `Orchestrator (Carbon)` & `Orchestrator (Argon)`)
 
 Antigravity features an advanced **Orchestrator** mode that pairs two complementary Gemini 4 models in a single collaborative workflow:
-1. **Planning Phase (Gemini 4 Carbon or Argon)**: The frontier planner conducts a read-only exploration of the workspace, clarifies ambiguities, and formulates a concrete, verified implementation plan. When the plan is ready, the planner calls `exit_plan_mode` to hand off execution to Gemini 4 Hydrogen.
+1. **Planning Phase (Gemini 4 Neon [default], Carbon, or Argon)**: The frontier planner conducts a read-only exploration of the workspace, clarifies ambiguities, and formulates a concrete, verified implementation plan. When the plan is ready, the planner calls `exit_plan_mode` to hand off execution to Gemini 4 Hydrogen.
 2. **Implementation Phase (Gemini 4 Hydrogen)**: Fast, token-efficient Gemini 4 Hydrogen applies file edits, executes builds, runs test suites, and validates results against the plan.
 3. **Automatic Re-Planning Hand-Back (`[plan review]`)**: If execution encounters unexpected friction (such as a test failing twice, unexpected interface divergences, or an unresolved design fork), control automatically returns to the planner model. The planner inspects the conversation state, repairs the plan, and delegates execution back to Gemini 4 Hydrogen.
 4. **Configuration**: Orchestrator runs with a fixed internal configuration; `/effort` and `--effort` do not apply.
@@ -170,7 +174,7 @@ Antigravity features an advanced **Orchestrator** mode that pairs two complement
 +-------------------------------------------------------------+
 |                     Orchestrator Mode                       |
 |                                                             |
-|  [Planner: Gemini 4 Carbon/Argon]                           |
+|  [Planner: Gemini 4 Neon (default) / Carbon / Argon]        |
 |       |                                                     |
 |       | 1. Read-only codebase exploration & plan drafting   |
 |       | 2. exit_plan_mode(plan)                             |
@@ -241,7 +245,7 @@ Unlike the main chat agent, sub-agents **DO NOT automatically inherit default fi
 > Always ensure execution takes place inside a recognized, active workspace directory before launching sub-agents.
 
 > [!NOTE]
-> **Tool Alias Reminder**: In the YAML `tools:` lists below, `view_file`, `write_to_file`, and `replace_file_content` resolve at runtime to `read_file`, `write_file`, and `edit_file` respectively. Never list an alias alongside its runtime counterpart, or executor construction will fail with a tool name conflict.
+> **Tool Naming & Alias Reminder**: The YAML `tools:` examples below use the current runtime tool names (`read_file`, `write_file`, `edit_file`). Legacy aliases (`view_file`, `write_to_file`, `replace_file_content`, `multi_replace_file_content`) resolve to these runtime names, so **NEVER** mix legacy aliases with their runtime counterparts in the same `tools:` list, or executor construction will fail with a tool name conflict.
 
 ### Standard Production Tool Sets
 
@@ -258,7 +262,7 @@ model: flash
 commandExecutionPolicy: auto
 inheritMcp: true
 tools:
-  - view_file
+  - read_file
   - grep_search
   - list_dir
   - find_by_name
@@ -282,10 +286,9 @@ model: flash
 commandExecutionPolicy: sandbox
 inheritMcp: true
 tools:
-  - view_file
-  - replace_file_content
-  - multi_replace_file_content
-  - write_to_file
+  - read_file
+  - edit_file
+  - write_file
   - grep_search
   - list_dir
   - find_by_name
@@ -313,10 +316,9 @@ commandExecutionPolicy: eager
 inheritMcp: true
 inheritCustomizations: true
 tools:
-  - view_file
-  - replace_file_content
-  - multi_replace_file_content
-  - write_to_file
+  - read_file
+  - edit_file
+  - write_file
   - grep_search
   - list_dir
   - find_by_name
@@ -660,12 +662,12 @@ model: pro
 commandExecutionPolicy: sandbox
 inheritCustomizations: true
 tools:
-  - view_file
+  - read_file
   - grep_search
   - list_dir
   - find_by_name
-  - replace_file_content
-  - write_to_file
+  - edit_file
+  - write_file
   - run_command
 skills:
   - ast-grep
@@ -677,9 +679,9 @@ You are an expert refactoring specialist. Your role is to perform safe, atomic c
 </identity>
 
 <TOOL_CALL_MANDATE>
-- ALWAYS read and inspect full file contents with `view_file` before making modifications.
+- ALWAYS read and inspect full file contents with `read_file` before making modifications.
 - NEVER assume line numbers or content without fresh tool output.
-- Use `replace_file_content` for surgical modifications.
+- Use `edit_file` for surgical modifications.
 </TOOL_CALL_MANDATE>
 
 <mission>
@@ -693,8 +695,8 @@ Execute the requested refactoring tasks cleanly, preserve all existing tests, an
 </scope_and_design_constraints>
 
 <workflow>
-1. **Analyze**: Use `grep_search` and `view_file` to locate all references and call sites.
-2. **Refactor**: Apply precise edits using `replace_file_content`.
+1. **Analyze**: Use `grep_search` and `read_file` to locate all references and call sites.
+2. **Refactor**: Apply precise edits using `edit_file`.
 3. **Verify**: Execute tests via `run_command` (e.g. `npm test`, `pytest`).
 4. **Report**: Use `send_message` to report all modified files, test outputs, and diff summaries back to the caller.
 </workflow>
