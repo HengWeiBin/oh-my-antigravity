@@ -187,3 +187,29 @@ def test_session_resolver_embedded_uuid_and_json_tool_result(tmp_path: Path) -> 
     role = SessionResolver.resolve_role(child_cid, str(brain_dir))
     assert role == AgentRole.WORKER
 
+
+def test_oracle_and_multimodal_looker_worker_role_and_exclusion(tmp_path: Path) -> None:
+    brain_dir = tmp_path / "brain"
+    brain_dir.mkdir()
+    parent_cid = "parent-cid-agents"
+    subagents_dir = brain_dir / parent_cid / ".system_generated" / "subagents"
+    subagents_dir.mkdir(parents=True)
+
+    for idx, agent_name in enumerate(("oracle", "multimodal-looker")):
+        child_cid = f"sub-cid-{idx}"
+        (subagents_dir / f"{child_cid}.json").write_text(
+            json.dumps({"subagentDescriptor": {"typeName": agent_name}}),
+            encoding="utf-8",
+        )
+        assert SessionResolver.resolve_typename(child_cid, str(brain_dir)) == agent_name
+        assert SessionResolver.resolve_role(child_cid, str(brain_dir)) == AgentRole.WORKER
+        assert find_conversation_ids({"conversationId": agent_name}) == []
+        assert find_conversation_ids(agent_name) == []
+
+    # Combined check with real UUID and agent names
+    uuid_1 = "12345678-1234-1234-1234-123456789abc"
+    assert find_conversation_ids(
+        {"conversationId": uuid_1, "agents": ["oracle", "multimodal-looker"]}
+    ) == [uuid_1]
+
+

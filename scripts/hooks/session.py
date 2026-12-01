@@ -23,10 +23,19 @@ KNOWN_AGENTS = {
     "sisyphus-junior",
     "explore",
     "librarian",
+    "oracle",
+    "multimodal-looker",
 }
 
 CONDUCTOR_ROLES = {"sisyphus", "atlas", "prometheus", "metis", "momus"}
-WORKER_ROLES = {"hephaestus", "sisyphus-junior", "explore", "librarian"}
+WORKER_ROLES = {
+    "hephaestus",
+    "sisyphus-junior",
+    "explore",
+    "librarian",
+    "oracle",
+    "multimodal-looker",
+}
 
 
 def is_probable_conversation_id(val: Any) -> bool:

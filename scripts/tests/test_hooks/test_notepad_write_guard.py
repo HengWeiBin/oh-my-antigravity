@@ -118,3 +118,35 @@ def test_notepad_write_guard_hook_execute(tmp_path):
     res = hook.execute(ctx_deny)
     assert res.decision == "deny"
     assert "reduce the notepad content by >50%" in (res.reason or "")
+
+
+def test_notepad_write_guard_relative_path_with_cwd_mismatch(tmp_path, monkeypatch):
+    ws_dir = tmp_path / "workspace"
+    other_dir = tmp_path / "plugin_root"
+    other_dir.mkdir()
+    target = ws_dir / ".omo" / "notepads" / "notes.md"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text("a" * 100, encoding="utf-8")
+
+    monkeypatch.chdir(other_dir)
+
+    res_fn = check_notepad_write_guard(
+        "write_file",
+        {"Path": ".omo/notepads/notes.md", "Content": "b" * 10},
+        cwd=str(ws_dir),
+    )
+    assert res_fn is not None
+    assert res_fn.get("decision") == "deny"
+    assert "reduce the notepad content by >50%" in res_fn.get("reason", "")
+
+    hook = NotepadWriteGuardHook()
+    ctx = HookContext(
+        lifecycle=LifecycleEvent.PRE_TOOL_USE,
+        conversation_id="conv-rel-np",
+        cwd=str(ws_dir),
+        tool_name="write_file",
+        tool_input={"Path": ".omo/notepads/notes.md", "Content": "b" * 10},
+    )
+    res_hook = hook.execute(ctx)
+    assert res_hook.decision == "deny"
+    assert "reduce the notepad content by >50%" in (res_hook.reason or "")

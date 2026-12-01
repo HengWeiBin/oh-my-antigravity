@@ -1397,6 +1397,48 @@ def test_hook_engine_build_context_extended_fields() -> None:
     assert ctx_invalid.execution_num is None
 
 
+def test_check_mcp_active_global_home_dir(tmp_path: pytest.TempPathFactory) -> None:
+    from pathlib import Path
+
+    from scripts.hooks.utils import check_mcp_active
+
+    base = Path(str(tmp_path))
+
+    # Empty home_dir -> False
+    empty_home = base / "empty_home"
+    empty_home.mkdir()
+    assert check_mcp_active([], home_dir=str(empty_home)) is False
+
+    # 1. Global .gemini/antigravity/mcp/codegraph directory
+    dir_home = base / "dir_home"
+    (dir_home / ".gemini" / "antigravity" / "mcp" / "codegraph").mkdir(parents=True)
+    assert check_mcp_active([], home_dir=str(dir_home)) is True
+
+    # 2. Global .gemini/antigravity/mcp_config.json containing "codegraph"
+    ag_cfg_home = base / "ag_cfg_home"
+    (ag_cfg_home / ".gemini" / "antigravity").mkdir(parents=True)
+    (ag_cfg_home / ".gemini" / "antigravity" / "mcp_config.json").write_text(
+        '{"mcpServers": {"codegraph": {}}}', encoding="utf-8"
+    )
+    assert check_mcp_active([], home_dir=str(ag_cfg_home)) is True
+
+    # 3. Global .gemini/config/mcp_config.json containing "codegraph"
+    cfg_home = base / "cfg_home"
+    (cfg_home / ".gemini" / "config").mkdir(parents=True)
+    (cfg_home / ".gemini" / "config" / "mcp_config.json").write_text(
+        '{"mcpServers": {"codegraph": {}}}', encoding="utf-8"
+    )
+    assert check_mcp_active([], home_dir=str(cfg_home)) is True
+
+    # 4. Config file without "codegraph" -> False
+    other_home = base / "other_home"
+    (other_home / ".gemini" / "antigravity").mkdir(parents=True)
+    (other_home / ".gemini" / "antigravity" / "mcp_config.json").write_text(
+        '{"mcpServers": {"other": {}}}', encoding="utf-8"
+    )
+    assert check_mcp_active([], home_dir=str(other_home)) is False
+
+
 
 
 
