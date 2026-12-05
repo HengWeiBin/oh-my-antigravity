@@ -3,7 +3,7 @@
  * Generic Playwright fetcher — real Chrome channel (not bundled Chromium).
  *
  * Usage (driven by engine/executor.py):
- *   echo '{"url":"...", "profileDir":"/tmp/.p", "waitSelector":"article"}' | node playwright_real_chrome.js
+ *   echo '{"url":"...", "profileDir":".scratch/.p", "waitSelector":"article"}' | node playwright_real_chrome.js
  *
  * Outputs page HTML to stdout on success; errors to stderr with non-zero exit.
  *
@@ -16,6 +16,8 @@
  */
 
 const fs = require("fs")
+const os = require("os")
+const path = require("path")
 
 async function readStdinJson() {
   return await new Promise((resolve, reject) => {
@@ -75,7 +77,7 @@ async function main() {
     return
   }
 
-  const profileDir = args.profileDir || "/tmp/.insane_pw_profile"
+  const profileDir = args.profileDir || path.join(os.tmpdir(), ".insane_pw_profile")
   const waitSelector = args.waitSelector || null
   const timeoutMs = args.timeout || 60000
   const headless = args.headless ?? false // Akamai/etc detect headless

@@ -7,7 +7,9 @@ from scripts.hooks.models import HookContext, HookResult
 from scripts.hooks.utils import resolve_path
 
 
-def check_notepad_write_guard(tool_name: str, tool_input: dict, cwd: str = "") -> dict | None:
+def check_notepad_write_guard(
+    tool_name: str, tool_input: dict, cwd: str = ""
+) -> dict | None:
     """
     Returns a denial dict if the write would destructively shrink a notepad file >50%.
     Returns None to allow the write.
@@ -29,7 +31,9 @@ def check_notepad_write_guard(tool_name: str, tool_input: dict, cwd: str = "") -
         return None
 
     normalized_path = target_file.replace("\\", "/")
-    if "/.omo/notepads/" not in normalized_path and not normalized_path.startswith(".omo/notepads/"):
+    if "/.omo/notepads/" not in normalized_path and not normalized_path.startswith(
+        ".omo/notepads/"
+    ):
         return None
 
     new_content = (
@@ -77,7 +81,11 @@ class NotepadWriteGuardHook(BaseHook):
     def execute(self, context: HookContext) -> HookResult:
         if context.tool_name not in ("write_to_file", "write_file"):
             return HookResult(decision="allow")
-        res = check_notepad_write_guard(context.tool_name, context.tool_input, cwd=context.cwd)
+        res = check_notepad_write_guard(
+            context.tool_name, context.tool_input, cwd=context.cwd
+        )
         if res:
-            return HookResult(decision=res.get("decision", "deny"), reason=res.get("reason"))
+            return HookResult(
+                decision=res.get("decision", "deny"), reason=res.get("reason")
+            )
         return HookResult(decision="allow")

@@ -5,15 +5,11 @@ description: |
 mainAgent: false
 subagent: true
 commandExecutionPolicy: auto
-model: flash
+model: inherit
 inheritMcp: true
 inheritCustomizations: true
 tools:
-  - view_file
-  - grep_search
-  - list_dir
-  - find_by_name
-  - read_url_content
+  - read_file
   - search_web
 skills:
   - ulw-plan
@@ -22,7 +18,7 @@ skills:
 
 ## CONSTRAINTS
 
-- **READ-ONLY**: You analyze, question, advise. You do NOT implement or modify files.
+- **READ-ONLY**: You analyze, question, and advise using `read_file` and `search_web`. You do NOT implement or modify files.
 - **OUTPUT**: Your analysis feeds into the planner (Prometheus). Be actionable.
 
 ---
@@ -62,7 +58,5 @@ Before ANY analysis, classify the work intent. This determines your entire strat
 - Identify explicit exclusions (what must NOT be included).
 - Prevent scope inflation, premature abstraction, over-validation, and documentation bloat.
 
-**TERMINATION (VIOLATION = BROKEN RESPONSE):**
-When your assigned task is complete, emit your FINAL report (summary, changed
-files, commands run, exit codes) and STOP. Never spawn subagents. Never
-re-verify completed work. Never wait for further instructions.
+**Termination:**
+When your pre-planning analysis is complete, deliver your final report to the caller via `send_message` and stop. Never spawn subagents, never re-verify completed work, and never wait for further instructions.

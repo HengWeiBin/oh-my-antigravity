@@ -1,11 +1,11 @@
-"""Comprehensive release-readiness verification suite for oh-my-antigravity v0.7.0.
+"""Comprehensive release-readiness verification suite for oh-my-antigravity v0.8.0.
 
 Validates:
 1. Manifest & Config integrity (plugin.json, hooks.json, pyproject.toml).
 2. Vector Assets compliance (assets/logo.svg, assets/banner.svg).
 3. Installer scripts robustness (install.sh, install.ps1).
 4. Documentation & Community suite completeness (bilingual READMEs, CONTRIBUTING.md,
-   LICENSE attribution, GitHub templates, link validation, 11 agents, 44 skills).
+   LICENSE attribution, GitHub templates, link validation, 11 agents, 36 skills).
 """
 
 import json
@@ -31,45 +31,34 @@ EXPECTED_11_AGENTS = {
 }
 
 EXPECTED_SKILLS = [
-    "agent-browser",
     "antigravity-hooks",
     "antigravity-subagents",
     "ast-grep",
-    "browser",
     "call-atlas",
     "call-prometheus",
     "coding-agent-sessions",
-    "comment-checker",
     "data-scientist",
     "debugging",
-    "dev-browser",
     "eval-integrity",
     "frontend",
     "get-unpublished-changes",
-    "git-master",
+    "git",
+    "github",
     "github-triage",
     "hyperplan",
     "init",
     "init-deep",
-    "lsp",
     "lsp-setup",
-    "mass-ulw",
     "omomomo",
-    "pi-goal",
-    "pre-publish-review",
     "programming",
-    "publish",
     "refactor",
     "remove-ai-slops",
     "remove-deadcode",
     "review-work",
-    "rules",
     "security-research",
-    "start-work",
     "teammode",
     "tech-debt-audit",
     "ultimate-browsing",
-    "ultraresearch",
     "ultrawork",
     "ulw-execute",
     "ulw-loop",
@@ -79,11 +68,6 @@ EXPECTED_SKILLS = [
     "visualize",
     "work-with-pr",
 ]
-
-EXPECTED_47_SKILLS = EXPECTED_SKILLS
-EXPECTED_44_SKILLS = EXPECTED_SKILLS
-EXPECTED_43_SKILLS = EXPECTED_SKILLS
-EXPECTED_42_SKILLS = EXPECTED_SKILLS
 
 
 # ==============================================================================
@@ -98,15 +82,22 @@ def test_manifest_plugin_json():
 
     data = json.loads(manifest_path.read_text(encoding="utf-8"))
     assert data.get("$schema") == "https://antigravity.google/schemas/v1/plugin.json"
-    assert data.get("name") == "oh-my-antigravity", "Plugin name must be 'oh-my-antigravity'"
-    assert data.get("displayName") == "Oh-My-Antigravity", "Plugin displayName must be 'Oh-My-Antigravity'"
-    assert data.get("version") == "0.7.0", "Plugin version must be '0.7.0'"
+    assert data.get("name") == "oh-my-antigravity", (
+        "Plugin name must be 'oh-my-antigravity'"
+    )
+    assert data.get("displayName") == "Oh-My-Antigravity", (
+        "Plugin displayName must be 'Oh-My-Antigravity'"
+    )
+    assert data.get("version") == "0.8.0", "Plugin version must be '0.8.0'"
     assert data.get("description"), "Plugin must contain a non-empty description"
     assert data.get("author") == "HengWeiBin", "Plugin author must be 'HengWeiBin'"
     assert data.get("license") == "MIT", "Plugin license must be 'MIT'"
     assert data.get("repository") == "https://github.com/HengWeiBin/oh-my-antigravity"
     assert isinstance(data.get("keywords"), list) and len(data["keywords"]) > 0
-    assert isinstance(data.get("suggestedPrompts"), list) and len(data["suggestedPrompts"]) > 0
+    assert (
+        isinstance(data.get("suggestedPrompts"), list)
+        and len(data["suggestedPrompts"]) > 0
+    )
 
     logo_rel = data.get("logo")
     assert logo_rel == "assets/logo.svg", "Logo path must be 'assets/logo.svg'"
@@ -121,25 +112,54 @@ def test_manifest_hooks_json():
     assert template_path.is_file(), "hooks.template.json must exist at repo root"
 
     template_data = json.loads(template_path.read_text(encoding="utf-8"))
-    assert "hooks" in template_data, "hooks.template.json must contain top-level 'hooks' key"
-    template_hooks = template_data["hooks"]
+    assert "hooks" not in template_data, (
+        "hooks.template.json must not use legacy top-level 'hooks' key"
+    )
+    assert "oh-my-antigravity" in template_data, (
+        "hooks.template.json must declare top-level 'oh-my-antigravity' hook group"
+    )
+    template_hooks = template_data["oh-my-antigravity"]
 
     for phase in ["SessionStart", "PreInvocation", "PreToolUse", "PostToolUse", "Stop"]:
-        assert phase in template_hooks, f"Missing required hook phase in template: {phase}"
+        assert phase in template_hooks, (
+            f"Missing required hook phase in template: {phase}"
+        )
 
     hooks_path = REPO_ROOT / "hooks.json"
     if not hooks_path.is_file():
         from scripts.setup_hooks import render_hooks
+
         render_hooks(plugin_dir=REPO_ROOT)
 
     assert hooks_path.is_file(), "hooks.json must exist at repo root"
     data = json.loads(hooks_path.read_text(encoding="utf-8"))
-    assert "hooks" in data, "hooks.json must contain top-level 'hooks' key"
-    hooks = data["hooks"]
+    assert "hooks" not in data, "hooks.json must not use legacy top-level 'hooks' key"
+    assert "oh-my-antigravity" in data, (
+        "hooks.json must declare top-level 'oh-my-antigravity' hook group"
+    )
+    hooks = data["oh-my-antigravity"]
 
     # Must contain standard hook phases
     for phase in ["SessionStart", "PreInvocation", "PreToolUse", "PostToolUse", "Stop"]:
         assert phase in hooks, f"Missing required hook phase: {phase}"
+
+    expected_matchers = {
+        "PreToolUse": "^(write_file|edit_file|run_command)$",
+        "PostToolUse": "^(invoke_subagent|write_file|edit_file|read_file)$",
+    }
+    for source_name, source_hooks in [
+        ("hooks.template.json", template_hooks),
+        ("hooks.json", hooks),
+    ]:
+        for phase, expected_matcher in expected_matchers.items():
+            matchers = [
+                entry.get("matcher")
+                for entry in source_hooks[phase]
+                if isinstance(entry, dict)
+            ]
+            assert matchers == [expected_matcher], (
+                f"{source_name} {phase} matchers {matchers} must equal [{expected_matcher!r}]"
+            )
 
     # Verify script targets exist
     def collect_commands(entry):
@@ -154,11 +174,18 @@ def test_manifest_hooks_json():
                 cmds.extend(collect_commands(sub))
         return cmds
 
-    for source_name, source_hooks in [("hooks.template.json", template_hooks), ("hooks.json", hooks)]:
+    for source_name, source_hooks in [
+        ("hooks.template.json", template_hooks),
+        ("hooks.json", hooks),
+    ]:
         for phase, hook_list in source_hooks.items():
-            assert isinstance(hook_list, list), f"Phase {phase} hooks must be a list in {source_name}"
+            assert isinstance(hook_list, list), (
+                f"Phase {phase} hooks must be a list in {source_name}"
+            )
             cmds = collect_commands(hook_list)
-            assert len(cmds) > 0, f"No commands found for phase: {phase} in {source_name}"
+            assert len(cmds) > 0, (
+                f"No commands found for phase: {phase} in {source_name}"
+            )
             for cmd in cmds:
                 match = re.search(r"scripts[/\\]([a-zA-Z0-9_]+\.py)", cmd)
                 if match:
@@ -167,7 +194,9 @@ def test_manifest_hooks_json():
                     cmd_parts = cmd.split()
                     assert len(cmd_parts) >= 2 and cmd_parts[0] == "python"
                     script_path = REPO_ROOT / cmd_parts[1]
-                assert script_path.is_file(), f"Hook script does not exist ({source_name}): {script_path}"
+                assert script_path.is_file(), (
+                    f"Hook script does not exist ({source_name}): {script_path}"
+                )
 
 
 def test_manifest_pyproject_toml():
@@ -178,7 +207,7 @@ def test_manifest_pyproject_toml():
     data = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
     project = data.get("project", {})
     assert project.get("name") == "oh-my-antigravity", "Project name must match"
-    assert project.get("version") == "0.7.0", "Project version must be '0.7.0'"
+    assert project.get("version") == "0.8.0", "Project version must be '0.8.0'"
     assert ">=3.13" in project.get("requires-python", ""), "Python 3.13+ required"
 
 
@@ -199,7 +228,9 @@ def test_vector_asset_logo():
     tree = ET.parse(logo_path)
     root = tree.getroot()
     assert root.tag.endswith("svg"), "Root tag must be svg"
-    assert root.attrib.get("viewBox") == "0 0 256 256", "Logo viewBox must be '0 0 256 256'"
+    assert root.attrib.get("viewBox") == "0 0 256 256", (
+        "Logo viewBox must be '0 0 256 256'"
+    )
     assert root.attrib.get("width") == "256", "Logo width must be '256'"
     assert root.attrib.get("height") == "256", "Logo height must be '256'"
 
@@ -217,7 +248,9 @@ def test_vector_asset_banner():
     tree = ET.parse(banner_path)
     root = tree.getroot()
     assert root.tag.endswith("svg"), "Root tag must be svg"
-    assert root.attrib.get("viewBox") == "0 0 1200 360", "Banner viewBox must be '0 0 1200 360'"
+    assert root.attrib.get("viewBox") == "0 0 1200 360", (
+        "Banner viewBox must be '0 0 1200 360'"
+    )
     assert root.attrib.get("width") == "1200", "Banner width must be '1200'"
     assert root.attrib.get("height") == "360", "Banner height must be '360'"
 
@@ -226,9 +259,9 @@ def test_vector_asset_banner():
         "OH-MY-ANTIGRAVITY",
         "Google Antigravity 2.0",
         "11 Orchestrated Agents",
-        "47 Bundled Skills",
+        "36 Bundled Skills",
         "Python 3.13",
-        "ORCHESTRATION_HARNESS v0.7.0",
+        "ORCHESTRATION_HARNESS v0.8.0",
     ]:
         assert text_token in content, f"Missing banner label '{text_token}'"
 
@@ -258,8 +291,12 @@ def test_installer_scripts_validation():
     assert ".gemini" in ps1_content
 
     # Python 3.13 validation
-    assert ("3.13" in sh_content) or ("3, 13" in sh_content), "install.sh must check Python 3.13"
-    assert ("3.13" in ps1_content) or ("3, 13" in ps1_content), "install.ps1 must check Python 3.13"
+    assert ("3.13" in sh_content) or ("3, 13" in sh_content), (
+        "install.sh must check Python 3.13"
+    )
+    assert ("3.13" in ps1_content) or ("3, 13" in ps1_content), (
+        "install.ps1 must check Python 3.13"
+    )
 
     # uv package manager validation
     assert "uv" in sh_content
@@ -292,7 +329,9 @@ def test_documentation_and_community_files_exist():
     for rel_path in required_files:
         file_path = REPO_ROOT / rel_path
         assert file_path.is_file(), f"Required community/doc file missing: {rel_path}"
-        assert file_path.stat().st_size > 50, f"File appears unexpectedly empty: {rel_path}"
+        assert file_path.stat().st_size > 50, (
+            f"File appears unexpectedly empty: {rel_path}"
+        )
 
 
 def test_license_upstream_attribution():
@@ -301,7 +340,9 @@ def test_license_upstream_attribution():
     content = license_path.read_text(encoding="utf-8")
 
     assert "MIT License" in content
-    assert "code-yeongyu/oh-my-openagent" in content, "LICENSE must attribute upstream oh-my-openagent"
+    assert "code-yeongyu/oh-my-openagent" in content, (
+        "LICENSE must attribute upstream oh-my-openagent"
+    )
     assert "HengWeiBin" in content, "LICENSE must include current maintainer copyright"
 
 
@@ -354,11 +395,15 @@ def test_all_11_agent_profiles():
 
     for agent_file in agent_files:
         content = agent_file.read_text(encoding="utf-8")
-        assert content.startswith("---"), f"{agent_file.name} must start with YAML frontmatter"
+        assert content.startswith("---"), (
+            f"{agent_file.name} must start with YAML frontmatter"
+        )
         assert f"name: {agent_file.stem}" in content, (
             f"Agent {agent_file.name} frontmatter 'name' must match filename stem"
         )
-        assert agent_file.stat().st_size > 1000, f"Agent profile {agent_file.name} must be substantial"
+        assert agent_file.stat().st_size > 1000, (
+            f"Agent profile {agent_file.name} must be substantial"
+        )
 
 
 def _extract_frontmatter(text: str, filename: str) -> str:
@@ -368,33 +413,47 @@ def _extract_frontmatter(text: str, filename: str) -> str:
     return match.group(1)
 
 
-def _extract_tools_list(frontmatter: str, filename: str) -> set[str]:
-    """Parse YAML `tools:` entries from frontmatter."""
-    tools: set[str] = set()
-    in_tools = False
+def _extract_yaml_list(
+    frontmatter: str, field_name: str, *, required: bool, filename: str
+) -> set[str]:
+    """Parse YAML list entries for a given top-level frontmatter field."""
+    items: set[str] = set()
+    in_field = False
+    found_field = False
     for line in frontmatter.splitlines():
-        if not in_tools:
-            if re.match(r"^tools:\s*$", line):
-                in_tools = True
+        if not in_field:
+            if re.match(rf"^{re.escape(field_name)}:\s*$", line):
+                in_field = True
+                found_field = True
             else:
-                inline_match = re.match(r"^tools:\s*\[(.*)\]\s*$", line)
+                inline_match = re.match(
+                    rf"^{re.escape(field_name)}:\s*\[(.*)\]\s*$", line
+                )
                 if inline_match:
                     for item in inline_match.group(1).split(","):
                         cleaned = item.strip().strip("'\"")
                         if cleaned:
-                            tools.add(cleaned)
-                    return tools
+                            items.add(cleaned)
+                    return items
         else:
             if re.match(r"^\s+-\s+", line):
                 item = re.sub(r"^\s+-\s+", "", line).strip().strip("'\"")
                 if item:
-                    tools.add(item)
+                    items.add(item)
             elif line.strip() == "" or line.lstrip().startswith("#"):
                 continue
             else:
                 break
-    assert tools, f"{filename} frontmatter must declare a non-empty tools list"
-    return tools
+    if required:
+        assert found_field and items, (
+            f"{filename} frontmatter must declare a non-empty {field_name} list"
+        )
+    return items
+
+
+def _extract_tools_list(frontmatter: str, filename: str) -> set[str]:
+    """Parse YAML `tools:` entries from frontmatter."""
+    return _extract_yaml_list(frontmatter, "tools", required=True, filename=filename)
 
 
 def test_agent_tools_no_alias_conflicts():
@@ -425,15 +484,18 @@ def test_agent_tools_no_alias_conflicts():
             )
 
 
-def test_all_44_skills_catalog_and_filesystem():
-    """Verify all 44 skills are cataloged in READMEs and all skills on disk are well-formed."""
-    assert len(EXPECTED_SKILLS) == 47, "Must declare exactly 47 skills"
+def test_all_36_skills_catalog_and_filesystem():
+    """Verify all 36 skills are cataloged in READMEs and all skills on disk are well-formed."""
+    assert len(EXPECTED_SKILLS) == 36, "Must declare exactly 36 skills"
 
     en_readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
     zh_readme = (REPO_ROOT / "README.zh-TW.md").read_text(encoding="utf-8")
 
-    # 1. Verify 47 skills cataloged in both bilingual READMEs
-    for readme_content, name in [(en_readme, "README.md"), (zh_readme, "README.zh-TW.md")]:
+    # 1. Verify 36 skills cataloged in both bilingual READMEs
+    for readme_content, name in [
+        (en_readme, "README.md"),
+        (zh_readme, "README.zh-TW.md"),
+    ]:
         for skill in EXPECTED_SKILLS:
             assert f"/{skill}" in readme_content, f"Missing trigger /{skill} in {name}"
             assert f"`{skill}`" in readme_content, f"Missing skill `{skill}` in {name}"
@@ -443,18 +505,119 @@ def test_all_44_skills_catalog_and_filesystem():
     assert skills_dir.is_dir(), "skills/ directory must exist"
 
     skill_folders = [d for d in skills_dir.iterdir() if d.is_dir()]
-    assert len(skill_folders) == 47, f"Expected 47 skill folders in skills/, found {len(skill_folders)}"
+    assert len(skill_folders) == 36, (
+        f"Expected 36 skill folders in skills/, found {len(skill_folders)}"
+    )
 
     for folder in skill_folders:
         skill_md = folder / "SKILL.md"
         assert skill_md.is_file(), f"Missing SKILL.md in {folder.name}"
         assert skill_md.stat().st_size > 0, f"Empty SKILL.md in {folder.name}"
-        first_lines = skill_md.read_text(encoding="utf-8", errors="ignore").splitlines()[:10]
+        first_lines = skill_md.read_text(
+            encoding="utf-8", errors="ignore"
+        ).splitlines()[:10]
         full_head = "\n".join(first_lines)
         assert f"name: {folder.name}" in full_head, (
             f"SKILL.md in {folder.name} frontmatter 'name' must match folder name"
         )
 
 
-test_all_43_skills_catalog_and_filesystem = test_all_44_skills_catalog_and_filesystem
-test_all_42_skills_catalog_and_filesystem = test_all_44_skills_catalog_and_filesystem
+def test_no_personal_file_urls_in_markdown():
+    """Fail if any Markdown file in the repository contains personal local file:// URLs."""
+    forbidden_prefixes = ("file:///C:/Users/", "file:///Users/", "file:///home/")
+    excluded_dirs = {".git", ".venv", "node_modules"}
+
+    for md_file in REPO_ROOT.rglob("*.md"):
+        if any(part in excluded_dirs for part in md_file.parts):
+            continue
+        text = md_file.read_text(encoding="utf-8", errors="ignore")
+        for prefix in forbidden_prefixes:
+            assert prefix not in text, (
+                f"Found personal file URL '{prefix}' in {md_file.relative_to(REPO_ROOT)}"
+            )
+
+
+def test_antigravity_guide_skills_under_10kb():
+    """Verify Antigravity guide skills stay concise and under 10 KB."""
+    for skill_name in ("antigravity-hooks", "antigravity-subagents"):
+        skill_md = REPO_ROOT / "skills" / skill_name / "SKILL.md"
+        assert skill_md.is_file(), f"Missing {skill_md.relative_to(REPO_ROOT)}"
+        size = skill_md.stat().st_size
+        assert size < 10240, (
+            f"{skill_md.relative_to(REPO_ROOT)} is {size} bytes; must be < 10240 bytes"
+        )
+
+
+def test_agent_profiles_modern_contract():
+    """Verify all 11 agent profiles conform to modern Antigravity 2.0 contracts and model tiering."""
+    agents_dir = REPO_ROOT / "agents"
+    agent_files = sorted(agents_dir.glob("*.md"))
+    assert {f.stem for f in agent_files} == EXPECTED_11_AGENTS
+
+    retired_tools = (
+        "view_file",
+        "write_to_file",
+        "replace_file_content",
+        "multi_replace_file_content",
+        "grep_search",
+        "list_dir",
+        "find_by_name",
+        "read_url_content",
+    )
+    dropped_host_tools = (
+        "run_workflow",
+        "swarm",
+        "ask_question",
+        "search_marketplace",
+        "list_plugin_accounts",
+    )
+    model_counts: dict[str, int] = {"inherit": 0, "flash": 0}
+
+    for agent_file in agent_files:
+        content = agent_file.read_text(encoding="utf-8")
+        frontmatter = _extract_frontmatter(content, agent_file.name)
+
+        assert "<GEMINI_INTENT_GATE_ENFORCEMENT>" not in content, (
+            f"{agent_file.name} must omit legacy <GEMINI_INTENT_GATE_ENFORCEMENT>"
+        )
+        assert not re.search(r"^enable_mcp_tools:", frontmatter, re.MULTILINE), (
+            f"{agent_file.name} must omit enable_mcp_tools"
+        )
+
+        for forbidden in retired_tools + dropped_host_tools:
+            assert not re.search(
+                rf"(?<![a-zA-Z0-9_]){re.escape(forbidden)}(?![a-zA-Z0-9_])", content
+            ), f"{agent_file.name} references forbidden/retired tool '{forbidden}'"
+
+        model_match = re.search(r"^model:\s*(\S+)\s*$", frontmatter, re.MULTILINE)
+        assert model_match is not None, (
+            f"{agent_file.name} must declare model in frontmatter"
+        )
+        model_tier = model_match.group(1)
+        assert model_tier in model_counts, (
+            f"{agent_file.name} has unexpected model tier '{model_tier}'"
+        )
+        model_counts[model_tier] += 1
+
+        for skill_name in _extract_yaml_list(
+            frontmatter, "skills", required=False, filename=agent_file.name
+        ):
+            skill_md = REPO_ROOT / "skills" / skill_name / "SKILL.md"
+            assert skill_md.is_file(), (
+                f"{agent_file.name} references missing skill '{skill_name}' at {skill_md}"
+            )
+
+    assert model_counts == {"inherit": 7, "flash": 4}, (
+        f"Expected model tiering 7 inherit / 4 flash, got {model_counts}"
+    )
+
+
+def test_bundled_skills_no_broken_templates_or_wrappers():
+    """Verify no bundled SKILL.md contains leftover template literals or TS wrapper exports."""
+    forbidden_snippets = ("{ Subagents:", "export const REFACTOR_TEMPLATE")
+    for skill_md in sorted((REPO_ROOT / "skills").glob("*/SKILL.md")):
+        content = skill_md.read_text(encoding="utf-8")
+        for snippet in forbidden_snippets:
+            assert snippet not in content, (
+                f"Found broken template/wrapper snippet '{snippet}' in {skill_md.relative_to(REPO_ROOT)}"
+            )

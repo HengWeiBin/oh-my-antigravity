@@ -143,7 +143,7 @@ decompyle3 ./target_extracted/main.pyc          # Python 3.7+
 uncompyle6 ./target_extracted/main.pyc          # older Python
 ```
 
-If `pyinstxtractor` cannot read the archive (e.g. non-standard PyInstaller version), use the official `pyi-archive_viewer` tool that ships with PyInstaller. Avoid the "run-the-binary-and-snoop-`/tmp/_MEI*`" approach: it only catches what runs in the time window between `_MEIPASS` extraction and cleanup, and it executes potentially untrusted code.
+If `pyinstxtractor` cannot read the archive (e.g. non-standard PyInstaller version), use the official `pyi-archive_viewer` tool that ships with PyInstaller. Avoid the "run-the-binary-and-snoop-temp-`_MEI*`" approach: it only catches what runs in the time window between `_MEIPASS` extraction and cleanup, and it executes potentially untrusted code.
 
 ---
 
@@ -299,7 +299,7 @@ BUN_CONFIG_VERBOSE_FETCH=true ./target ...
 Plus generic env-var-based debug logging if the app supports it:
 
 ```bash
-APP_DEBUG=1 APP_LOG_LEVEL=debug APP_LOG_FILE=/tmp/trace.log ./target
+APP_DEBUG=1 APP_LOG_LEVEL=debug APP_LOG_FILE=.scratch/trace.log ./target
 ```
 
 ### Node SEA / pkg / nexe
@@ -393,15 +393,15 @@ If reverse-engineering proprietary software, the extracted source is the vendor'
 
 ```bash
 # Remove extracted bundles — they may contain proprietary source
-rm -f /tmp/extracted-bundle.js /tmp/extracted-*.js
-rm -rf /tmp/asar-extracted/
-rm -rf /tmp/_MEI*
+rm -f "$TMPDIR"/extracted-bundle.js "$TMPDIR"/extracted-*.js
+rm -rf "$TMPDIR"/asar-extracted/
+rm -rf "$TMPDIR"/_MEI*
 
 # Remove strings dumps
-rm -f /tmp/*-strings.txt /tmp/*-strings-v*.txt
+rm -f "$TMPDIR"/*-strings.txt "$TMPDIR"/*-strings-v*.txt
 
 # Remove Python helper scripts created for parsing
-rm -f /tmp/extract_bundled_js.py /tmp/parse_template.py
+rm -f "$TMPDIR"/extract_bundled_js.py "$TMPDIR"/parse_template.py
 
 # Verify the extraction directory is gone (if you used a workspace dir)
 ls /Users/$USER/local-workspaces/*-extracted/ 2>/dev/null

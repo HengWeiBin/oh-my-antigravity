@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 import sys
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
@@ -14,6 +15,11 @@ from scripts.hooks.utils import (
     extract_user_prompt,
     parse_skill_commands,
     resolve_path,
+)
+
+INIT_TOKEN_RE = re.compile(
+    r"(?<![a-zA-Z0-9_\-/])(?:/|\$)init(?![a-zA-Z0-9_\-])",
+    re.IGNORECASE,
 )
 
 
@@ -48,9 +54,9 @@ def run_init_project_dir_replacer(payload: dict) -> list[dict]:
     if not prompt:
         return []
 
-    # Check if prompt triggers /init or $init or mentions init skill
+    # Check if prompt triggers /init or $init as an exact token
     skill_cmds = parse_skill_commands(prompt)
-    has_init = "init" in skill_cmds or "/init" in prompt.lower() or "$init" in prompt.lower()
+    has_init = "init" in skill_cmds or bool(INIT_TOKEN_RE.search(prompt))
 
     if not has_init:
         return []
@@ -58,7 +64,9 @@ def run_init_project_dir_replacer(payload: dict) -> list[dict]:
     project_dir = get_project_dir(payload)
 
     # Locate skills/init/SKILL.md
-    plugin_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    plugin_dir = os.path.dirname(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    )
     skill_path = os.path.join(plugin_dir, "skills", "init", "SKILL.md")
 
     if not os.path.isfile(skill_path):

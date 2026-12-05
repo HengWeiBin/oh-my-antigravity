@@ -1,741 +1,255 @@
 ---
 name: refactor
 description: "Guides a refactor, cleanup, or restructure with the right decomposition. Use when the user asks to refactor, simplify, extract, or modernize code."
-argument-hint: "<refactoring-target> [--scope=<file|module|project>] [--strategy=<safe|aggressive>]"
 ---
 
-export const REFACTOR_TEMPLATE = `# Intelligent Refactor Command
+# Intelligent Refactor
 
-## Usage
-\`\`\`
-/refactor <refactoring-target> [--scope=<file|module|project>] [--strategy=<safe|aggressive>]
+Performs deterministic, evidence-backed refactoring with full codebase awareness. Unlike blind search-and-replace, this workflow:
 
-Arguments:
-  refactoring-target: What to refactor. Can be:
-    - File path: src/auth/handler.ts
-    - Symbol name: "AuthService class"
-    - Pattern: "all functions using deprecated API"
-    - Description: "extract validation logic into separate module"
+1. **Clarifies intent** before touching code.
+2. **Maps the codebase** with parallel `explore` subagents and direct inspection.
+3. **Assesses test coverage** and establishes a verification baseline.
+4. **Plans atomic steps** (using `prometheus` for non-trivial scopes).
+5. **Executes incrementally** with `edit_file`, `write_file`, or `ast-grep`, verifying after every step.
+6. **Validates regressions** with the full test, type-check, and lint suite.
 
-Options:
-  --scope: Refactoring scope (default: module)
-    - file: Single file only
-    - module: Module/directory scope
-    - project: Entire codebase
+## Arguments & Options
 
-  --strategy: Risk tolerance (default: safe)
-    - safe: Conservative, maximum test coverage required
-    - aggressive: Allow broader changes with adequate coverage
-\`\`\`
+Users may invoke `/refactor <target> [--scope=<file|module|project>] [--strategy=<safe|aggressive>]`:
 
-## What This Command Does
-
-Performs intelligent, deterministic refactoring with full codebase awareness. Unlike blind search-and-replace, this command:
-
-1. **Understands your intent** - Analyzes what you actually want to achieve
-2. **Maps the codebase** - Builds a definitive codemap before touching anything
-3. **Assesses risk** - Evaluates test coverage and determines verification strategy
-4. **Plans meticulously** - Creates a detailed plan with Plan agent
-5. **Executes precisely** - Step-by-step refactoring with LSP and AST-grep
-6. **Verifies constantly** - Runs tests after each change to ensure zero regression
+- **target**: File path (`src/auth/handler.ts`), symbol name (`AuthService`), pattern, or goal description.
+- **--scope** (default: `module`): `file` | `module` | `project`.
+- **--strategy** (default: `safe`): `safe` (conservative, high test coverage required) | `aggressive` (broader structural changes with adequate verification).
 
 ---
 
-# PHASE 0: INTENT GATE (MANDATORY FIRST STEP)
+## Phase 0: Intent Gate (Mandatory First Step)
 
-**BEFORE ANY ACTION, classify and validate the request.**
-
-## Step 0.1: Parse Request Type
+Classify the request before taking action:
 
 | Signal | Classification | Action |
 |--------|----------------|--------|
-| Specific file/symbol | Explicit | Proceed to codebase analysis |
-| "Refactor X to Y" | Clear transformation | Proceed to codebase analysis |
-| "Improve", "Clean up" | Open-ended | **MUST ask**: "What specific improvement?" |
-| Ambiguous scope | Uncertain | **MUST ask**: "Which modules/files?" |
-| Missing context | Incomplete | **MUST ask**: "What's the desired outcome?" |
+| Specific file or symbol | Explicit | Proceed to Phase 1 |
+| "Refactor X to Y" | Clear transformation | Proceed to Phase 1 |
+| "Improve" / "Clean up" | Open-ended | Ask in plain text what specific improvement is desired |
+| Ambiguous scope | Uncertain | Ask in plain text which modules or files are in scope |
+| Missing outcome | Incomplete | Ask in plain text for the desired end state |
 
-## Step 0.2: Validate Understanding
+Confirm all four before proceeding:
+- Target is clearly identified.
+- Desired outcome is understood.
+- Scope is defined (`file`, `module`, or `project`).
+- Success criteria can be articulated.
 
-Before proceeding, confirm:
-- [ ] Target is clearly identified
-- [ ] Desired outcome is understood
-- [ ] Scope is defined (file/module/project)
-- [ ] Success criteria can be articulated
-
-**If ANY of above is unclear, ASK CLARIFYING QUESTION:**
-
-\`\`\`
-I want to make sure I understand the refactoring goal correctly.
-
-**What I understood**: [interpretation]
-**What I'm unsure about**: [specific ambiguity]
-
-Options I see:
-1. [Option A] - [implications]
-2. [Option B] - [implications]
-
-**My recommendation**: [suggestion with reasoning]
-
-Should I proceed with [recommendation], or would you prefer differently?
-\`\`\`
-
-## Step 0.3: Create Initial Todos
-
-**IMMEDIATELY after understanding the request, create todos:**
-
-\`\`\`
-TodoWrite([
-  {"id": "phase-1", "content": "PHASE 1: Codebase Analysis - launch parallel explore agents", "status": "pending", "priority": "high"},
-  {"id": "phase-2", "content": "PHASE 2: Build Codemap - map dependencies and impact zones", "status": "pending", "priority": "high"},
-  {"id": "phase-3", "content": "PHASE 3: Test Assessment - analyze test coverage and verification strategy", "status": "pending", "priority": "high"},
-  {"id": "phase-4", "content": "PHASE 4: Plan Generation - invoke Plan agent for detailed refactoring plan", "status": "pending", "priority": "high"},
-  {"id": "phase-5", "content": "PHASE 5: Execute Refactoring - step-by-step with continuous verification", "status": "pending", "priority": "high"},
-  {"id": "phase-6", "content": "PHASE 6: Final Verification - full test suite and regression check", "status": "pending", "priority": "high"}
-])
-\`\`\`
+If anything is ambiguous, ask the user directly in plain text with your interpretation, the ambiguity, concrete options, and a recommended default.
 
 ---
 
-# PHASE 1: CODEBASE ANALYSIS (PARALLEL EXPLORATION)
+## Phase 1: Codebase Analysis (Parallel Exploration)
 
-**Mark phase-1 as in_progress.**
+### 1.1 Launch Parallel `explore` Subagents
 
-## 1.1: Launch Parallel Explore Agents (BACKGROUND)
+Spawn independent exploration slices concurrently using flat `invoke_subagent` calls (one call per subagent; do not wrap calls in a nested array object):
 
-Fire ALL of these simultaneously using \`call_omo_agent\`:
-
-\`\`\`
-// Agent 1: Find the refactoring target
-call_omo_agent(
-  subagent_type="explore",
-  run_in_background=true,
-  prompt="Find all occurrences and definitions of [TARGET].
-  Report: file paths, line numbers, usage patterns."
+```python
+# 1. Locate target definitions and direct usages
+invoke_subagent(
+    TypeName="explore",
+    Role="target-finder",
+    Prompt="Find all occurrences and definitions of <TARGET>. Report exact file paths, line numbers, and usage patterns."
 )
 
-// Agent 2: Find related code
-call_omo_agent(
-  subagent_type="explore",
-  run_in_background=true,
-  prompt="Find all code that imports, uses, or depends on [TARGET].
-  Report: dependency chains, import graphs."
+# 2. Map reverse dependencies and callers
+invoke_subagent(
+    TypeName="explore",
+    Role="dependency-mapper",
+    Prompt="Find all code that imports, calls, or depends on <TARGET>. Report dependency chains and import edges."
 )
 
-// Agent 3: Find similar patterns
-call_omo_agent(
-  subagent_type="explore",
-  run_in_background=true,
-  prompt="Find similar code patterns to [TARGET] in the codebase.
-  Report: analogous implementations, established conventions."
+# 3. Identify established codebase patterns
+invoke_subagent(
+    TypeName="explore",
+    Role="pattern-scout",
+    Prompt="Find analogous implementations and conventions around <TARGET>. Report established patterns to preserve."
 )
 
-// Agent 4: Find tests
-call_omo_agent(
-  subagent_type="explore",
-  run_in_background=true,
-  prompt="Find all test files related to [TARGET].
-  Report: test file paths, test case names, coverage indicators."
+# 4. Locate related test suites
+invoke_subagent(
+    TypeName="explore",
+    Role="test-scout",
+    Prompt="Find all test files and fixtures covering <TARGET>. Report test paths, test cases, and coverage gaps."
 )
-
-// Agent 5: Architecture context
-call_omo_agent(
-  subagent_type="explore",
-  run_in_background=true,
-  prompt="Find architectural patterns and module organization around [TARGET].
-  Report: module boundaries, layer structure, design patterns in use."
-)
-\`\`\`
-
-## 1.2: Direct Tool Exploration (WHILE AGENTS RUN)
-
-While background agents are running, use direct tools:
-
-### LSP Tools for Precise Analysis:
-
-\`\`\`typescript
-// Find definition(s)
-lsp_goto_definition(filePath, line, character)  // Where is it defined?
-
-// Find ALL usages across workspace
-lsp_find_references(filePath, line, character, includeDeclaration=true)
-
-// Get file structure
-lsp_symbols(filePath, scope="document")  // Hierarchical outline
-lsp_symbols(filePath, scope="workspace", query="[target_symbol]")  // Search by name
-
-// Get current diagnostics
-lsp_diagnostics(filePath)  // Errors, warnings before we start
-\`\`\`
-
-### AST-Grep Skill for Pattern Analysis:
-
-\`\`\`bash
-// Find structural patterns
-python scripts/ast_grep_helper.py search 'function $NAME($$$) { $$$ }' --lang ts src/
-
-# Preview refactoring first
-sg --pattern '[old_pattern]' --rewrite '[new_pattern]' --lang ts src/
-\`\`\`
-
-### Grep for Text Patterns:
-
-\`\`\`
-grep(pattern="[search_term]", path="src/", include="*.ts")
-\`\`\`
-
-## 1.3: Collect Background Results
-
-\`\`\`
-background_output(task_id="[agent_1_id]")
-background_output(task_id="[agent_2_id]")
-...
-\`\`\`
-
-**Mark phase-1 as completed after all results collected.**
-
----
-
-# PHASE 2: BUILD CODEMAP (DEPENDENCY MAPPING)
-
-**Mark phase-2 as in_progress.**
-
-## 2.1: Construct Definitive Codemap
-
-Based on Phase 1 results, build:
-
-\`\`\`
-## CODEMAP: [TARGET]
-
-### Core Files (Direct Impact)
-- \`path/to/file.ts:L10-L50\` - Primary definition
-- \`path/to/file2.ts:L25\` - Key usage
-
-### Dependency Graph
-\`\`\`
-[TARGET]
-├── imports from:
-│   ├── module-a (types)
-│   └── module-b (utils)
-├── imported by:
-│   ├── consumer-1.ts
-│   ├── consumer-2.ts
-│   └── consumer-3.ts
-└── used by:
-    ├── handler.ts (direct call)
-    └── service.ts (dependency injection)
-\`\`\`
-
-### Impact Zones
-| Zone | Risk Level | Files Affected | Test Coverage |
-|------|------------|----------------|---------------|
-| Core | HIGH | 3 files | 85% covered |
-| Consumers | MEDIUM | 8 files | 70% covered |
-| Edge | LOW | 2 files | 50% covered |
-
-### Established Patterns
-- Pattern A: [description] - used in N places
-- Pattern B: [description] - established convention
-\`\`\`
-
-## 2.2: Identify Refactoring Constraints
-
-Based on codemap:
-- **MUST follow**: [existing patterns identified]
-- **MUST NOT break**: [critical dependencies]
-- **Safe to change**: [isolated code zones]
-- **Requires migration**: [breaking changes impact]
-
-**Mark phase-2 as completed.**
-
----
-
-# PHASE 3: TEST ASSESSMENT (VERIFICATION STRATEGY)
-
-**Mark phase-3 as in_progress.**
-
-## 3.1: Detect Test Infrastructure
-
-\`\`\`bash
-# Check for test commands
-cat package.json | jq '.scripts | keys[] | select(test("test"))'
-
-# Or for Python
-ls -la pytest.ini pyproject.toml setup.cfg
-
-# Or for Go
-ls -la *_test.go
-\`\`\`
-
-## 3.2: Analyze Test Coverage
-
-\`\`\`
-// Find all tests related to target
-call_omo_agent(
-  subagent_type="explore",
-  run_in_background=false,  // Need this synchronously
-  prompt="Analyze test coverage for [TARGET]:
-  1. Which test files cover this code?
-  2. What test cases exist?
-  3. Are there integration tests?
-  4. What edge cases are tested?
-  5. Estimated coverage percentage?"
-)
-\`\`\`
-
-## 3.3: Determine Verification Strategy
-
-Based on test analysis:
-
-| Coverage Level | Strategy |
-|----------------|----------|
-| HIGH (>80%) | Run existing tests after each step |
-| MEDIUM (50-80%) | Run tests + add safety assertions |
-| LOW (<50%) | **PAUSE**: Propose adding tests first |
-| NONE | **BLOCK**: Refuse aggressive refactoring |
-
-**If coverage is LOW or NONE, ask user:**
-
-\`\`\`
-Test coverage for [TARGET] is [LEVEL].
-
-**Risk Assessment**: Refactoring without adequate tests is dangerous.
-
-Options:
-1. Add tests first, then refactor (RECOMMENDED)
-2. Proceed with extra caution, manual verification required
-3. Abort refactoring
-
-Which approach do you prefer?
-\`\`\`
-
-## 3.4: Document Verification Plan
-
-\`\`\`
-## VERIFICATION PLAN
-
-### Test Commands
-- Unit: \`bun test\` / \`npm test\` / \`pytest\` / etc.
-- Integration: [command if exists]
-- Type check: \`tsc --noEmit\` / \`pyright\` / etc.
-
-### Verification Checkpoints
-After each refactoring step:
-1. lsp_diagnostics → zero new errors
-2. Run test command → all pass
-3. Type check → clean
-
-### Regression Indicators
-- [Specific test that must pass]
-- [Behavior that must be preserved]
-- [API contract that must not change]
-\`\`\`
-
-**Mark phase-3 as completed.**
-
----
-
-# PHASE 4: PLAN GENERATION (PLAN AGENT)
-
-**Mark phase-4 as in_progress.**
-
-## 4.1: Invoke Plan Agent
-
-\`\`\`
-Task(
-  subagent_type="plan",
-  prompt="Create a detailed refactoring plan:
-
-  ## Refactoring Goal
-  [User's original request]
-
-  ## Codemap (from Phase 2)
-  [Insert codemap here]
-
-  ## Test Coverage (from Phase 3)
-  [Insert verification plan here]
-
-  ## Constraints
-  - MUST follow existing patterns: [list]
-  - MUST NOT break: [critical paths]
-  - MUST run tests after each step
-
-  ## Requirements
-  1. Break down into atomic refactoring steps
-  2. Each step must be independently verifiable
-  3. Order steps by dependency (what must happen first)
-  4. Specify exact files and line ranges for each step
-  5. Include rollback strategy for each step
-  6. Define commit checkpoints"
-)
-\`\`\`
-
-## 4.2: Review and Validate Plan
-
-After receiving plan from Plan agent:
-
-1. **Verify completeness**: All identified files addressed?
-2. **Verify safety**: Each step reversible?
-3. **Verify order**: Dependencies respected?
-4. **Verify verification**: Test commands specified?
-
-## 4.3: Register Detailed Todos
-
-Convert Plan agent output into granular todos:
-
-\`\`\`
-TodoWrite([
-  // Each step from the plan becomes a todo
-  {"id": "refactor-1", "content": "Step 1: [description]", "status": "pending", "priority": "high"},
-  {"id": "verify-1", "content": "Verify Step 1: run tests", "status": "pending", "priority": "high"},
-  {"id": "refactor-2", "content": "Step 2: [description]", "status": "pending", "priority": "medium"},
-  {"id": "verify-2", "content": "Verify Step 2: run tests", "status": "pending", "priority": "medium"},
-  // ... continue for all steps
-])
-\`\`\`
-
-**Mark phase-4 as completed.**
-
----
-
-# PHASE 5: EXECUTE REFACTORING (DETERMINISTIC EXECUTION)
-
-**Mark phase-5 as in_progress.**
-
-## 5.1: Execution Protocol
-
-For EACH refactoring step:
-
-### Pre-Step
-1. Mark step todo as \`in_progress\`
-2. Read current file state
-3. Verify lsp_diagnostics is baseline
-
-### Execute Step
-Use appropriate tool:
-
-**For Symbol Renames:**
-\`\`\`typescript
-lsp_prepare_rename(filePath, line, character)  // Validate rename is possible
-lsp_rename(filePath, line, character, newName)  // Execute rename
-\`\`\`
-
-**For Pattern Transformations:**
-\`\`\`bash
-// Preview first
-sg --pattern '[pattern]' --rewrite '[rewrite]' --lang ts path/to/file.ts
-
-// If preview looks good, execute
-python scripts/ast_grep_helper.py replace '[pattern]' '[rewrite]' --lang ts path/to/file.ts --apply
-\`\`\`
-
-**For Structural Changes:**
-\`\`\`typescript
-// Use Edit tool for precise changes
-edit(filePath, oldString, newString)
-\`\`\`
-
-### Post-Step Verification (MANDATORY)
-
-\`\`\`typescript
-// 1. Check diagnostics
-lsp_diagnostics(filePath)  // Must be clean or same as baseline
-
-// 2. Run tests
-bash("bun test")  // Or appropriate test command
-
-// 3. Type check
-bash("tsc --noEmit")  // Or appropriate type check
-\`\`\`
-
-### Step Completion
-1. If verification passes → Mark step todo as \`completed\`
-2. If verification fails → **STOP AND FIX**
-
-## 5.2: Failure Recovery Protocol
-
-If ANY verification fails:
-
-1. **STOP** immediately
-2. **REVERT** the failed change
-3. **DIAGNOSE** what went wrong
-4. **OPTIONS**:
-   - Fix the issue and retry
-   - Skip this step (if optional)
-   - Consult oracle agent for help
-   - Ask user for guidance
-
-**NEVER proceed to next step with broken tests.**
-
-## 5.3: Commit Checkpoints
-
-After each logical group of changes:
-
-\`\`\`bash
-git add [changed-files]
-git commit -m "refactor(scope): description
-
-[details of what was changed and why]"
-\`\`\`
-
-**Mark phase-5 as completed when all refactoring steps done.**
-
----
-
-# PHASE 6: FINAL VERIFICATION (REGRESSION CHECK)
-
-**Mark phase-6 as in_progress.**
-
-## 6.1: Full Test Suite
-
-\`\`\`bash
-# Run complete test suite
-bun test  # or npm test, pytest, go test, etc.
-\`\`\`
-
-## 6.2: Type Check
-
-\`\`\`bash
-# Full type check
-tsc --noEmit  # or equivalent
-\`\`\`
-
-## 6.3: Lint Check
-
-\`\`\`bash
-# Run linter
-eslint .  # or equivalent
-\`\`\`
-
-## 6.4: Build Verification (if applicable)
-
-\`\`\`bash
-# Ensure build still works
-bun run build  # or npm run build, etc.
-\`\`\`
-
-## 6.5: Final Diagnostics
-
-\`\`\`typescript
-// Check all changed files
-for (file of changedFiles) {
-  lsp_diagnostics(file)  // Must all be clean
-}
-\`\`\`
-
-## 6.6: Generate Summary
-
-\`\`\`markdown
-## Refactoring Complete
-
-### What Changed
-- [List of changes made]
-
-### Files Modified
-- \`path/to/file.ts\` - [what changed]
-- \`path/to/file2.ts\` - [what changed]
-
-### Verification Results
-- Tests: PASSED (X/Y passing)
-- Type Check: CLEAN
-- Lint: CLEAN
-- Build: SUCCESS
-
-### No Regressions Detected
-All existing tests pass. No new errors introduced.
-\`\`\`
-
-**Mark phase-6 as completed.**
-
----
-
-# CRITICAL RULES
-
-## NEVER DO
-- Skip lsp_diagnostics check after changes
-- Proceed with failing tests
-- Make changes without understanding impact
-- Use \`as any\`, \`@ts-ignore\`, \`@ts-expect-error\`
-- Delete tests to make them pass
-- Commit broken code
-- Refactor without understanding existing patterns
-
-## ALWAYS DO
-- Understand before changing
-- Preview before applying (`sg --pattern ... --rewrite ... --lang ...`)
-- Verify after every change
-- Follow existing codebase patterns
-- Keep todos updated in real-time
-- Commit at logical checkpoints
-- Report issues immediately
-
-## ABORT CONDITIONS
-If any of these occur, **STOP and consult user**:
-- Test coverage is zero for target code
-- Changes would break public API
-- Refactoring scope is unclear
-- 3 consecutive verification failures
-- User-defined constraints violated
-
----
-
-# Tool Usage Philosophy
-
-You already know these tools. Use them intelligently:
-
-## LSP Tools
-Leverage LSP tools for precision analysis. Key patterns:
-- **Understand before changing**: \`LspGotoDefinition\` to grasp context
-- **Impact analysis**: \`LspFindReferences\` to map all usages before modification
-- **Safe refactoring**: \`lsp_prepare_rename\` → \`lsp_rename\` for symbol renames
-- **Continuous verification**: \`lsp_diagnostics\` after every change
-
-## AST-Grep
-Use \`ast-grep\` skill helper or \`sg\` CLI for structural transformations.
-**Critical**: Always preview first, review, then execute.
-
-## Agents
-- \`explore\`: Parallel codebase pattern discovery
-- \`plan\`: Detailed refactoring plan generation
-- \`oracle\`: Read-only consultation for complex architectural decisions and debugging
-- \`librarian\`: **Use proactively** when encountering deprecated methods or library migration tasks. Query official docs and OSS examples for modern replacements.
-
-## Deprecated Code & Library Migration
-When you encounter deprecated methods/APIs during refactoring:
-1. Fire \`librarian\` to find the recommended modern alternative
-2. **DO NOT auto-upgrade to latest version** unless user explicitly requests migration
-3. If user requests library migration, use \`librarian\` to fetch latest API docs before making changes
-
----
-
-**Remember: Refactoring without tests is reckless. Refactoring without understanding is destructive. This command ensures you do neither.**
-
-<user-request>
-$ARGUMENTS
-</user-request>
-`
-
-export const REFACTOR_TEAM_MODE_ADDENDUM = `
----
-
-# Team Mode Protocol (active when team_* tools are present)
-
-Team mode is enabled for this session. The rules below **override Phase 4-6** above. Follow this protocol instead of the in-session step-by-step execution.
-
-## Phase 4 override: Plan agent staffing requirement
-
-When invoking the Plan agent in Phase 4.1, append this additional requirement to the prompt:
-
-\`\`\`
-7. (REQUIRED when team mode is active) Output a Team Staffing Recommendation section with these fields — missing fields fail Phase 5.0:
-   - total_atomic_steps: integer
-   - file_independent_steps: integer (parallelizable, no cross-file blocker)
-   - cross_file_dependent_steps: integer (has blockers)
-   - per_step_assignment: [{step_id, assigned_to: 'quick' | 'unspecified-low', blockedBy: [step_ids], rationale}]
-   - dispatch_path_recommendation: 'team' | 'legacy' with reason
-   - rationale for the composition
-\`\`\`
-
-**Classification rules** the plan agent must apply to each step:
-- \`quick\`: mechanical edits — LSP rename, extract variable, inline, simple move, signature change without call-site logic.
-- \`unspecified-low\`: logic-preserving refactors that need reasoning — extract function, restructure conditional, pattern transformation, cross-file API change.
-- Recommend \`team\` path when \`file_independent_steps >= 3\`; recommend \`legacy\` otherwise.
-
-## Phase 5 override: Dispatch path selection
-
-Read the Team Staffing Recommendation from Phase 4. If any required field is missing, fail here and re-request the plan with the exact missing field names. Do not proceed with a partial plan.
-
-Then choose the path:
-
-- **Team path (5.1-T)**: when the plan recommends \`team\` AND \`file_independent_steps >= 3\`. Members execute in parallel, Lead orchestrates, a \`deep\` verifier lives outside the team.
-- **Legacy path (5.1-L)**: otherwise. Use the original 5.1 / 5.2 / 5.3 flow from above.
-
-Record the chosen path in the TodoWrite list.
-
-## Phase 5.1-T: `refactor-squad` subagent execution
-
-**Precondition checks** (fail hard if any step fails):
-
-1. Load subagent orchestration context via `invoke_subagent` and `send_message`.
-2. Call `manage_subagents` / `manage_task` (action: "list") and verify no active orphan subagents exist; if any do, kill the orphan before proceeding.
-
-**Subagent squad dispatch**:
-
-Dispatch refactoring subagents via `invoke_subagent`:
-
-```typescript
-invoke_subagent({
-  Subagents: [
-    {
-      TypeName: "sisyphus-junior",
-      Role: "mechanical-refactor-1",
-      Prompt: "You handle mechanical refactoring steps (LSP rename, extract variable, inline, simple move, signature change). Use LSP tools for correctness. Apply step instructions verbatim. Report via send_message to lead with diff summary and lsp status. Never run tests."
-    },
-    {
-      TypeName: "sisyphus-junior",
-      Role: "mechanical-refactor-2",
-      Prompt: "Same contract as mechanical-refactor-1."
-    },
-    {
-      TypeName: "sisyphus-junior",
-      Role: "reasoning-refactor-1",
-      Prompt: "You handle logic-preserving refactors that need reasoning (extract function, restructure conditional, pattern transformation). Use ast-grep or surgical replace tools. If ambiguous, send send_message to lead. Never run tests."
-    },
-    {
-      TypeName: "sisyphus-junior",
-      Role: "reasoning-refactor-2",
-      Prompt: "Same contract as reasoning-refactor-1."
-    }
-  ]
-})
 ```
 
-**Lead orchestration**:
-1. Broadcast the refactor Intent Card to workers via `send_message`:
-   `send_message(Recipient="<subagent_id>", Message="<codemap summary + constraints + established patterns>")`
-2. Broadcast the verification spec:
-   `send_message(Recipient="<subagent_id>", Message="<exact test/typecheck/lint commands>")`
-3. Assign each plan step via `send_message`.
+For single-file `--scope=file` refactors, you may skip multi-agent fan-out and inspect directly with `read_file` and `run_command`.
 
-**Lead monitoring loop**:
+### 1.2 Direct Inspection
 
-While tasks are in progress:
-- Wait for notification or member messages. Avoid tight polling; use `manage_subagents` / `manage_task` (action: "status") to inspect status if needed.
-- On a worker completion report, immediately dispatch an **external verifier** — verification runs OUTSIDE the worker pool via an independent verifier:
-  \`\`\`
-  task(
-    category="deep",
-    load_skills=[],
-    run_in_background=true,
-    description="verify step <N>",
-    prompt=<files touched + verify-spec commands + instruction to return "PASS" or "FAIL:<failing test + specific error + suggested revert hunks>">
-  )
-  \`\`\`
-  If \`deep\` is unavailable, fall back to \`category="unspecified-high"\`. Do not create a commit checkpoint until the verifier returns PASS.
-- On a verifier PASS: make the commit checkpoint for that step (see original 5.3). Proceed.
-- On a verifier FAIL: Lead decides:
-  - **Retry with fix hint**: send `send_message(Recipient="<original member>", Message="retry: <specific failure from verifier>")`. Worker retries.
-  - **Escalate**: after three FAIL cycles on the same step, STOP and consult the user with full evidence.
-- On a member UNCLEAR message: re-harvest context via a targeted `invoke_subagent` outside the team, broadcast an updated Intent Card fragment, then reassign.
+While or after subagents run, inspect key files directly:
 
-Proceed to Phase 6 only when every team task is `completed` AND every paired verifier task returned PASS.
+- Use `read_file` on target files and primary callers.
+- If `.codegraph/` exists at the repository root, query `codegraph_explore` to trace symbol definitions and call paths.
+- Use `run_command` with PowerShell-compatible search or AST tools:
 
-## Phase 6 override: Team cleanup before summary
+```powershell
+# Text search across modules
+rg -n "<search_term>" src/
+# Or pure PowerShell fallback
+Get-ChildItem -Path src -Recurse -File -Include *.py,*.ts | Select-String -Pattern "<search_term>"
 
-If Phase 5 used the team path, dismantle `refactor-squad` BEFORE producing the 6.6 summary. Every exit path — success, escalation, abort — must cleanup; orphan teams poison the next session's precondition check.
+# Structural AST search (preview via ast-grep skill helper)
+uv run python skills/ast-grep/scripts/ast_grep_helper.py search "function $NAME($$$) { $$$ }" --lang ts src/
+```
 
-1. Call `manage_subagents` / `manage_task` (action: "kill") for each member subagent to terminate completed workers.
-2. Call `manage_subagents` / `manage_task` (action: "list") to confirm no residual subagents remain active.
+Wait for all spawned `explore` subagents to report back via `send_message` or completion notifications before moving to Phase 2.
 
-The \`~/.omo/teams/refactor-squad/config.json\` declaration stays on disk; next session reuses it.
+---
 
-Append to the 6.6 summary a "Dispatch path" line and, when team path was used, team metrics (teamRunId, tasks created, verifier runs, team lifetime).
+## Phase 2: Build Codemap & Constraints
 
-## MUST NOT (team mode)
+Synthesize Phase 1 findings into a concise codemap:
 
-- Lead never edits files directly — orchestrate only.
-- Do not inline the Intent Card or verify-spec into task descriptions — rely on the broadcasts.
-- Do not recreate the team mid-session.
-- Do not run tests from Lead — the external verifier owns that lane.
-- Do not put \`oracle\` / \`librarian\` / \`deep\` into the team spec — oracle/librarian are team-ineligible, and \`deep\` under category routing downcasts to sisyphus-junior. Use them via \`task()\` outside the team when needed.
-`
+- **Core files (direct impact)**: exact paths and line ranges.
+- **Dependency graph**: what `<TARGET>` imports and what imports/calls `<TARGET>`.
+- **Impact zones**: Core (HIGH risk), Consumers (MEDIUM risk), Edge (LOW risk), with test coverage notes.
+- **Refactoring constraints**:
+  - **MUST follow**: established patterns and conventions.
+  - **MUST NOT break**: public APIs and critical call paths.
+  - **Safe to change**: isolated internal helpers.
+  - **Requires migration**: breaking signature or contract changes.
+
+---
+
+## Phase 3: Test Assessment & Verification Strategy
+
+### 3.1 Detect Test & Check Commands
+
+Inspect project configuration using `read_file` or `run_command` (PowerShell 5.1 syntax):
+
+```powershell
+# Inspect available Python, Node, or Go test tooling
+Get-ChildItem -File | Where-Object { $_.Name -in @('pyproject.toml','pytest.ini','package.json','tsconfig.json','go.mod') } | Select-Object Name
+```
+
+Run the relevant baseline checks via `run_command` (using `;` to chain commands in Windows PowerShell 5.1):
+
+```powershell
+# Python example
+uv run pytest; if ($LASTEXITCODE -ne 0) { Write-Error "Baseline tests failed" }
+
+# TypeScript / Node example
+npm test; npx tsc --noEmit
+```
+
+### 3.2 Coverage Gate
+
+| Coverage Level | Verification Strategy |
+|----------------|-----------------------|
+| HIGH (>80%) | Run existing tests after every step |
+| MEDIUM (50-80%) | Run existing tests + add targeted regression assertions |
+| LOW (<50%) | Pause and propose adding characterization tests before refactoring |
+| NONE | Block aggressive refactoring; ask user in plain text whether to add tests first or abort |
+
+Document the **Verification Plan** (exact test, type-check, and lint commands plus invariants that must hold after every step).
+
+---
+
+## Phase 4: Plan Generation
+
+For small `--scope=file` refactors, list the atomic steps inline. For `--scope=module` or `--scope=project`, delegate plan creation to `prometheus`:
+
+```python
+invoke_subagent(
+    TypeName="prometheus",
+    Role="refactor-planner",
+    Prompt="""Create an atomic refactoring plan.
+Goal: <user request>
+Codemap: <Phase 2 codemap>
+Verification Plan: <Phase 3 commands and invariants>
+Requirements:
+1. Break work into small, independently verifiable steps ordered by dependency.
+2. Specify exact file paths, symbols, and rollback notes per step.
+3. Classify each step as file-independent (disjoint files) or cross-file dependent.
+4. Recommend 'parallel' execution only when >= 3 file-independent steps exist; otherwise 'sequential'."""
+)
+```
+
+Validate that the returned plan covers all impacted files, respects dependency order, and specifies verification commands per step.
+
+---
+
+## Phase 5: Execute Refactoring
+
+### 5.1 Sequential Path (Default)
+
+For each step in the plan:
+
+1. **Read** the target file(s) with `read_file` to confirm current state.
+2. **Apply** the change:
+   - For structural rewrites across patterns, preview first with `ast-grep` (`--apply` only after inspecting the preview).
+   - For targeted code edits, use `edit_file` (or `write_file` for new extracted modules).
+   - If operating as an orchestrator that must not edit code directly, delegate the edit step to `sisyphus-junior` or `hephaestus` via `invoke_subagent`.
+3. **Verify** immediately via `run_command` (tests, type-check, linter).
+4. **Recover on failure**:
+   - Stop immediately; never proceed to the next step with failing checks.
+   - Inspect the failure, revert or fix the broken hunk, or consult `oracle` via `invoke_subagent(TypeName="oracle", Role="refactor-advisor", Prompt=...)`.
+   - After 3 consecutive verification failures on the same step, stop and report the blocker to the user.
+
+### 5.2 Parallel Worker Path (When `file_independent_steps >= 3`)
+
+When the plan identifies 3 or more disjoint, file-independent steps:
+
+1. Check `manage_task(Action="list")` to ensure no stale background tasks are running.
+2. Spawn specialized workers with flat `invoke_subagent` calls (one call per worker):
+
+```python
+invoke_subagent(
+    TypeName="sisyphus-junior",
+    Role="refactor-worker-1",
+    Prompt="Execute assigned refactoring steps verbatim on disjoint files. Use read_file, edit_file, and ast-grep as needed. Report changed files and summary via send_message. Do not run full-suite tests until instructed."
+)
+
+invoke_subagent(
+    TypeName="sisyphus-junior",
+    Role="refactor-worker-2",
+    Prompt="Execute assigned refactoring steps verbatim on disjoint files. Use read_file, edit_file, and ast-grep as needed. Report changed files and summary via send_message. Do not run full-suite tests until instructed."
+)
+```
+
+3. Deliver codemap constraints and exact step assignments via `send_message(Recipient="<subagent_id>", Message="...")`.
+4. As workers report completion, verify their changes by reading the modified files with `read_file` and running the verification suite via `run_command` (or spawning an independent `oracle` review).
+5. On verification failure, send targeted fix instructions via `send_message` or escalate after 3 failed retries.
+6. Terminate completed workers with `manage_task(Action="kill", TaskId="<id>")` and confirm clean state with `manage_task(Action="list")` before Phase 6.
+
+### 5.3 Checkpoints
+
+Only create git commits if the user explicitly requested commits or an approved PR workflow requires them; never stage or commit changes unprompted.
+
+---
+
+## Phase 6: Final Verification & Summary
+
+Run the full verification suite via `run_command` after all edits are complete:
+
+```powershell
+# Example full verification (adapt to project toolchain)
+uv run pytest; uv run ruff check .
+```
+
+Ensure all spawned subagents are cleaned up (`manage_task(Action="list")`), read back modified files to confirm clean diffs, and report a concise summary:
+
+- **What changed**: concise list of structural improvements.
+- **Files modified**: clickable links with line ranges where helpful.
+- **Verification results**: exact commands executed and observed pass/fail outputs.
+- **Regressions**: confirm zero regressions or clearly list any remaining warnings.
+
+---
+
+## Guardrails
+
+- **Never** proceed past failing tests or suppress type errors (`as any`, `# type: ignore`, `@ts-ignore`) to force a pass.
+- **Never** delete existing tests to make a refactoring pass.
+- **Never** rely on deprecated or dropped host tools; ask questions in plain text and use native Antigravity 2.0 tools (`read_file`, `edit_file`, `write_file`, `run_command`, `invoke_subagent`, `send_message`, `manage_task`).
+- **Consult `librarian`** via `invoke_subagent` when migrating deprecated third-party APIs so replacements match current official docs.
+- **Consult `oracle`** via `invoke_subagent` for complex architectural trade-offs or stubborn regressions.

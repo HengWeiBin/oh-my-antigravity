@@ -62,10 +62,10 @@ Click / type / navigate in the browser; watch the script build in the side panel
 
 ### 2. A one-shot Playwright script — reproduce + capture
 
-Usually the Phase 8 QA artifact. Save to `/tmp/debug-repro.spec.ts` (journal it):
+Usually the Phase 8 QA artifact. Save to `.scratch/debug-repro.spec.ts` (journal it):
 
 ```ts
-// /tmp/debug-repro.spec.ts
+// .scratch/debug-repro.spec.ts
 import { test, expect } from '@playwright/test';
 
 test('refinement chat shows non-empty response when env var set', async ({ page }) => {
@@ -79,7 +79,7 @@ test('refinement chat shows non-empty response when env var set', async ({ page 
   await expect(response).not.toBeEmpty();
 
   // Capture evidence
-  await page.screenshot({ path: '/tmp/debug-after-fix.png', fullPage: true });
+  await page.screenshot({ path: '.scratch/debug-after-fix.png', fullPage: true });
   console.log(await response.textContent());
 });
 ```
@@ -87,13 +87,13 @@ test('refinement chat shows non-empty response when env var set', async ({ page 
 Run it with tracing enabled for rich post-mortem:
 
 ```bash
-npx playwright test /tmp/debug-repro.spec.ts --trace on --headed
+npx playwright test .scratch/debug-repro.spec.ts --trace on --headed
 ```
 
 ### 3. `PWDEBUG=1` — step through the script with Playwright Inspector
 
 ```bash
-PWDEBUG=1 npx playwright test /tmp/debug-repro.spec.ts
+PWDEBUG=1 npx playwright test .scratch/debug-repro.spec.ts
 ```
 
 Opens the Playwright Inspector alongside the browser. You can step through Playwright actions, see the DOM state at each step, and edit selectors on the fly.
@@ -184,10 +184,10 @@ test.use({ ...devices['iPhone 14'] });
 rm -rf playwright-report/ test-results/ trace.zip
 
 # Remove debug spec files from /tmp
-rm -f /tmp/debug-*.spec.ts
+rm -f .scratch/debug-*.spec.ts
 
 # Remove screenshot captures
-rm -f /tmp/debug-*.png
+rm -f .scratch/debug-*.png
 
 # If you installed browsers just for this session (rare):
 # Don't remove them — they're useful for future sessions. They live in ~/Library/Caches/ms-playwright (macOS) or ~/.cache/ms-playwright (Linux).

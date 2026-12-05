@@ -25,7 +25,11 @@ def _collect_search_dirs(payload: dict[str, Any], cwd: str = "") -> list[str]:
     workspace_paths = [wp for wp in workspace_paths_raw if isinstance(wp, str) and wp]
 
     raw_cwd = payload.get("cwd")
-    payload_cwd = raw_cwd if isinstance(raw_cwd, str) and raw_cwd else (cwd if isinstance(cwd, str) else "")
+    payload_cwd = (
+        raw_cwd
+        if isinstance(raw_cwd, str) and raw_cwd
+        else (cwd if isinstance(cwd, str) else "")
+    )
 
     resolved_cwd = resolve_path(payload_cwd) if payload_cwd else ""
     resolved_workspaces = [
@@ -63,7 +67,12 @@ def get_bound_active_plans(
     conversation_id: str = "",
 ) -> list[str]:
     """Return deduplicated active plan .md paths bound to the current conversationId via .omo/boulder.json."""
-    raw_cid = conversation_id or payload.get("conversationId") or payload.get("conversation_id") or ""
+    raw_cid = (
+        conversation_id
+        or payload.get("conversationId")
+        or payload.get("conversation_id")
+        or ""
+    )
     if not isinstance(raw_cid, str) or not raw_cid:
         return []
     cid = raw_cid

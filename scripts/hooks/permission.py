@@ -38,8 +38,8 @@ class PermissionPolicy:
         if role == AgentRole.WORKER:
             # Subagent / Worker Constraints:
             # Cannot write to .agents/, or plugin config files (hooks.json, plugin.json, rules/)
-            # For .omo/: writing to .omo/plans/ or files in .omo/ containing "plan", "task", or "draft"
-            # in the path/filename is denied, but writing to .omo/notepads/ is allowed.
+            # For .omo/: writing to .omo/plans/, .omo/boulder.json, or files in .omo/ containing
+            # "plan", "task", or "draft" in the path/filename is denied, while .omo/notepads/ is allowed.
             is_omo = "/.omo/" in normalized_path or normalized_path.startswith(".omo/")
             deny_omo = False
             if is_omo:
@@ -53,17 +53,27 @@ class PermissionPolicy:
 
                 is_omo_notepads = subpath.startswith(".omo/notepads/")
                 is_omo_plans = subpath.startswith(".omo/plans/")
-                contains_deny_word = any(w in subpath for w in ["plan", "task", "draft"])
+                is_boulder = (
+                    subpath == ".omo/boulder.json" or "boulder.json" in basename
+                )
+                contains_deny_word = any(
+                    w in subpath for w in ["plan", "task", "draft"]
+                )
 
-                if not is_omo_notepads and (is_omo_plans or contains_deny_word):
+                if not is_omo_notepads and (
+                    is_omo_plans or is_boulder or contains_deny_word
+                ):
                     deny_omo = True
 
-            is_agents = "/.agents/" in normalized_path or normalized_path.startswith(".agents/")
+            is_agents = "/.agents/" in normalized_path or normalized_path.startswith(
+                ".agents/"
+            )
             is_plugin_config = (
                 "hooks.json" in basename
                 or "plugin.json" in basename
-                or "/rules/" in normalized_path
                 or normalized_path.startswith("rules/")
+                or "/.agents/rules/" in normalized_path
+                or "/oh-my-antigravity/rules/" in normalized_path
             )
 
             if deny_omo or is_agents or is_plugin_config:
@@ -81,19 +91,23 @@ class PermissionPolicy:
             # Cannot write to product files directly.
             # Allowed files for orchestrator:
             # - .md files
-            # - plans/tasks files (filename contains 'plan' or 'task')
             # - .agents/ files
             # - .omo/ files
-            is_plan = "plan" in basename or "task" in basename or normalized_path.endswith(".md")
-            is_agents = "/.agents/" in normalized_path or normalized_path.startswith(".agents/")
+            # - .scratch/ / scratch/ / brain/ files
+            is_markdown = normalized_path.endswith(".md")
+            is_agents = "/.agents/" in normalized_path or normalized_path.startswith(
+                ".agents/"
+            )
             is_omo = "/.omo/" in normalized_path or normalized_path.startswith(".omo/")
             is_scratch = (
                 "/scratch/" in normalized_path
                 or "/.scratch/" in normalized_path
                 or normalized_path.startswith(("scratch/", ".scratch/"))
             )
-            is_brain = "/brain/" in normalized_path or normalized_path.startswith("brain/")
-            is_allowed = is_plan or is_agents or is_omo or is_scratch or is_brain
+            is_brain = "/brain/" in normalized_path or normalized_path.startswith(
+                "brain/"
+            )
+            is_allowed = is_markdown or is_agents or is_omo or is_scratch or is_brain
 
             if not is_allowed:
                 return PermissionDecision(

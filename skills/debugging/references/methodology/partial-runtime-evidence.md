@@ -35,7 +35,7 @@ The system you're investigating builds a request, then sends it. If the build st
 
 ```bash
 # Maximize debug logging
-APP_DEBUG=1 APP_LOG_LEVEL=debug APP_LOG_FILE=/tmp/trace.log ./target -x "minimal valid input" 2>&1 | head -200
+APP_DEBUG=1 APP_LOG_LEVEL=debug APP_LOG_FILE=.scratch/trace.log ./target -x "minimal valid input" 2>&1 | head -200
 ```
 
 Look for log lines like:
@@ -122,7 +122,7 @@ Record in the journal:
 <the specific claim, e.g. "Opus 4.7 default effort is 'high'">
 
 ### Available signals
-- Tier 1: debug log /tmp/trace.log line 47-49 shows `effort: "high"` ✓
+- Tier 1: debug log .scratch/trace.log line 47-49 shows `effort: "high"` ✓
 - Tier 3: static extraction of m5T() function returns "high" for smart mode ✓
 - Tier 6: code path verified by reading prompt-builder.js ✓
 
@@ -157,9 +157,11 @@ For tasks where the deliverable is an **artifact, not a bug fix** (reverse engin
 
 ### Pattern
 
-```
-task(subagent_type="oracle", load_skills=[], run_in_background=false,
-     prompt="""
+```text
+invoke_subagent(
+  TypeName="oracle",
+  Role="Verification Oracle",
+  Prompt="""
 SKEPTICAL FINAL VERIFICATION — be critical, look for reasons the task is incomplete or wrong.
 
 ## Original task
@@ -172,7 +174,7 @@ SKEPTICAL FINAL VERIFICATION — be critical, look for reasons the task is incom
 <bullet list of every concrete claim in the deliverable>
 
 ## Where to look
-<paths the Oracle should Read / Bash to verify>
+<paths the Oracle should inspect via read_file or run_command to verify>
 
 ## Your job
 1. Read the deliverables.
@@ -180,7 +182,8 @@ SKEPTICAL FINAL VERIFICATION — be critical, look for reasons the task is incom
 3. Identify any unsubstantiated claims, missing pieces, or factual errors.
 4. End with PASS / FAIL / PARTIAL with specific gaps.
 Be skeptical. Don't rubber-stamp.
-""")
+"""
+)
 ```
 
 ### Why this differs from the Oracle Triple
@@ -219,10 +222,10 @@ pkill -f mitmproxy 2>/dev/null
 rm -f ~/.mitmproxy/cache_* 2>/dev/null
 
 # Debug log files
-rm -f /tmp/trace.log /tmp/*-debug-trace.log
+rm -f .scratch/trace.log "$TMPDIR"/*-debug-trace.log
 
 # DYLD_INSERT / LD_PRELOAD shim libraries
-rm -f /tmp/*.dylib /tmp/*.so
+rm -f "$TMPDIR"/*.dylib "$TMPDIR"/*.so
 
 # Verify env vars set in your shell are not persisted
 unset HTTPS_PROXY APP_DEBUG APP_LOG_LEVEL APP_LOG_FILE 2>/dev/null

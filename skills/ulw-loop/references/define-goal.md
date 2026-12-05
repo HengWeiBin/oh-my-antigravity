@@ -1,6 +1,6 @@
 # Define Goal
 
-How to turn a brief into a registered goal the run can be held to. Read this BEFORE calling `create_goal`: the objective you register is the binding contract for the whole run, and the run's quality is capped by the quality of this objective.
+How to turn a brief into a registered goal the run can be held to. Read this BEFORE registering the goal: the objective you register is the binding contract for the whole run, and the run's quality is capped by the quality of this objective.
 
 A goal is a prompt to the agent that executes it, including future-you after compaction. It earns its tokens the way any prompt does: it carries only what the run cannot re-derive later, the outcome, the proof, the bounds, and the stop state. Everything else is noise that steals attention from the parts that decide completion.
 
@@ -78,20 +78,20 @@ Repaired: "Resolve every open change-requesting review comment on PR 123 touchin
 
 ## Registration protocol
 
-1. Call `get_goal` first, then act by state:
+1. Inspect `.omo/ulw-loop/<session-id>/goals.json` (or `omo ulw-loop status --json`) first, then act by state:
 
-| get_goal shows | Action |
+| Goal state shows | Action |
 | --- | --- |
-| no active goal | Register with `create_goal`, passing exactly `objective`. Never include lifecycle fields such as `status`; never register a goal in prose, a notepad, or a plan instead of the tool. |
+| no active goal | Register the goal via `omo ulw-loop create-goals` (or record the `# Goal` block in `.omo/ulw-loop/<session-id>/brief.md` + `goals.json`). Never invent lifecycle fields without CLI validation. |
 | an active goal matching this intent | Continue it. Never register a duplicate. |
 | an active goal conflicting with this intent | Stop and surface the conflict; the user decides whether to finish it, complete it, or branch. |
 
 2. Goals are unlimited. Never invent a numeric budget, token limit, or deadline the user did not state — that ban covers run quotas; the `assumed:` work constraints from Objective anatomy #4 are different and required.
-3. In a ulw-loop run, the loop SDK owns per-goal state (`.omo/ulw-loop/<session-id>/goals.json`): `create_goal` registers the aggregate objective from the handoff create-goals returns, and this reference shapes both that objective and every goal's `successCriteria` at `create-goals` time.
+3. In a ulw-loop run, the loop CLI owns per-goal state (`.omo/ulw-loop/<session-id>/goals.json`), and this reference shapes both the aggregate objective and every goal's `successCriteria` at registration time.
 
 ## Completion honesty
 
-- Report `update_goal` complete only after auditing every criterion against evidence captured in this run. A green suite is supporting evidence, never completion proof by itself.
+- Mark a goal complete only after auditing every criterion against evidence captured in this run. A green suite is supporting evidence, never completion proof by itself.
 - Waiting is not blocked: while a monitor, background child, or scheduled continuation can wake the run, end the turn and let it fire. Blocked requires a true impasse: no live resumption channel, and the same block recurring across consecutive turns.
 - The moment the WHEN TO STOP line holds with evidence in hand, deliver and stop.
 
@@ -103,5 +103,5 @@ Repaired: "Resolve every open change-requesting review comment on PR 123 touchin
 | Criteria added after implementation | The contract bent to fit the work; nothing was proven | Write criteria and scenarios at registration, before any edit |
 | Decorative precision ("99.97% uptime" nobody measures) | A threshold no validator checks is noise wearing a suit | Only thresholds a named validator will actually check |
 | Padded objective (role prose, restated context, filler) | Every extra token competes with the criteria for attention | Outcome, deliverables, criteria, bounds, stop line; nothing else |
-| Goal registered in prose or a notepad | Nothing binds the run; completion becomes a vibe | `create_goal` with the objective, every time the tool exists |
+| Goal registered only in informal prose | Nothing binds the run; completion becomes a vibe | Register in `.omo/ulw-loop/<session-id>/goals.json` via the loop CLI or binding `# Goal` contract |
 | Duplicate goal for the same intent | Two contracts, neither authoritative | Continue the active goal or surface the conflict |

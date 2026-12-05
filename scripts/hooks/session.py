@@ -91,7 +91,11 @@ def find_invoke_subagent_calls(obj: Any) -> list[list[str]]:
                 type_names: list[str] = []
                 for sa in subagents:
                     if isinstance(sa, dict):
-                        tn = sa.get("TypeName") or sa.get("typename") or sa.get("type_name")
+                        tn = (
+                            sa.get("TypeName")
+                            or sa.get("typename")
+                            or sa.get("type_name")
+                        )
                         if tn:
                             type_names.append(tn)
                 if type_names:
@@ -102,15 +106,15 @@ def find_invoke_subagent_calls(obj: Any) -> list[list[str]]:
     elif isinstance(obj, list):
         for item in obj:
             calls.extend(find_invoke_subagent_calls(item))
-    elif isinstance(obj, str):
-        if (obj.strip().startswith("{") and obj.strip().endswith("}")) or (
-            obj.strip().startswith("[") and obj.strip().endswith("]")
-        ):
-            try:
-                parsed = json.loads(obj)
-                calls.extend(find_invoke_subagent_calls(parsed))
-            except Exception:  # noqa: BLE001, S110
-                pass
+    elif isinstance(obj, str) and (
+        (obj.strip().startswith("{") and obj.strip().endswith("}"))
+        or (obj.strip().startswith("[") and obj.strip().endswith("]"))
+    ):
+        try:
+            parsed = json.loads(obj)
+            calls.extend(find_invoke_subagent_calls(parsed))
+        except Exception:  # noqa: BLE001, S110
+            pass
     return calls
 
 
@@ -199,8 +203,12 @@ class SessionResolver:
         try:
             entries = sorted(
                 os.listdir(brain_dir),
-                key=lambda x: os.path.getmtime(os.path.join(brain_dir, x)) if os.path.exists(os.path.join(brain_dir, x)) else 0,
-                reverse=True
+                key=lambda x: (
+                    os.path.getmtime(os.path.join(brain_dir, x))
+                    if os.path.exists(os.path.join(brain_dir, x))
+                    else 0
+                ),
+                reverse=True,
             )
         except OSError:
             return None
@@ -209,7 +217,13 @@ class SessionResolver:
         for cid in entries:
             if cid == conversation_id:
                 continue
-            subagent_file = os.path.join(brain_dir, cid, ".system_generated", "subagents", f"{conversation_id}.json")
+            subagent_file = os.path.join(
+                brain_dir,
+                cid,
+                ".system_generated",
+                "subagents",
+                f"{conversation_id}.json",
+            )
             if os.path.exists(subagent_file):
                 try:
                     with open(subagent_file, "r", encoding="utf-8") as sf:
@@ -224,9 +238,13 @@ class SessionResolver:
         for cid in entries[:10]:
             if cid == conversation_id:
                 continue
-            log_path = os.path.join(brain_dir, cid, ".system_generated", "logs", "transcript.jsonl")
+            log_path = os.path.join(
+                brain_dir, cid, ".system_generated", "logs", "transcript.jsonl"
+            )
             if os.path.exists(log_path):
-                parsed_typename = parse_typename_from_log(log_path, conversation_id, cid)
+                parsed_typename = parse_typename_from_log(
+                    log_path, conversation_id, cid
+                )
                 if parsed_typename:
                     return parsed_typename
         return None

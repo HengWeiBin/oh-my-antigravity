@@ -299,7 +299,7 @@ When debugger attach is blocked, fall back to maximizing the app's own logging:
 
 ```bash
 # Try common patterns
-APP_DEBUG=1 APP_LOG_LEVEL=debug APP_LOG_FILE=/tmp/trace.log ./target
+APP_DEBUG=1 APP_LOG_LEVEL=debug APP_LOG_FILE=.scratch/trace.log ./target
 NSDebugEnabled=YES ./target                       # Cocoa apps
 OS_ACTIVITY_MODE=debug ./target                   # os_log subsystem
 
@@ -496,7 +496,7 @@ rm -f trace.out ltrace.out
 # printf '<original-bytes>' | dd of=./target bs=1 seek=<offset> conv=notrunc
 
 # Trace-output files
-rm -f /tmp/debug-*.bin /tmp/debug-*.strace /tmp/debug-*.ltrace
+rm -f "$TMPDIR"/debug-*.bin "$TMPDIR"/debug-*.strace "$TMPDIR"/debug-*.ltrace
 
 # macOS-specific:
 # Restore proxy settings if you set them (CRITICAL — leaves system traffic mis-routed otherwise)
@@ -512,10 +512,10 @@ rm -f /tmp/debug-*.bin /tmp/debug-*.strace /tmp/debug-*.ltrace
 pkill -f 'mitmproxy' 2>/dev/null
 
 # Remove DYLD shim libraries you built
-rm -f /tmp/*-shim.dylib
+rm -f "$TMPDIR"/*-shim.dylib
 
 # Clear extracted strings dumps (these can be huge and may contain secrets)
-rm -f /tmp/*-strings*.txt
+rm -f "$TMPDIR"/*-strings*.txt
 
 # Verify hostname resolution returns to normal (mitmproxy can leave entries)
 scutil --dns | head -20

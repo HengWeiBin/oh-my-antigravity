@@ -63,7 +63,7 @@ function session(...fixtureArgs: string[]) {
       child.stdin.write(`${line}\n`)
     },
   }
-  api.command(`launch ${fixture} /tmp/program.py`)
+  api.command(`launch ${fixture} .scratch/program.py`)
   return api
 }
 async function until(s: ReturnType<typeof session>, predicate: (out: string) => boolean) {
@@ -80,10 +80,10 @@ async function until(s: ReturnType<typeof session>, predicate: (out: string) => 
 test("full session emits stop snapshot, stack and capped variables", async () => {
   const s = session()
   await until(s, (out) => out.includes("READY: launch"))
-  s.command("break /tmp/program.py:12")
+  s.command("break .scratch/program.py:12")
   await until(s, (out) => out.includes("BREAK:"))
   s.command("continue")
-  await until(s, (out) => out.includes("STOP: stopped reason=breakpoint threadId=1 main at /tmp/program.py:12:3"))
+  await until(s, (out) => out.includes("STOP: stopped reason=breakpoint threadId=1 main at .scratch/program.py:12:3"))
   s.command("stack")
   await until(s, (out) => out.includes("FRAME\t"))
   s.command("vars 7")
@@ -105,7 +105,7 @@ test("byte cap reports dropped bytes", async () => {
 test("unverified breakpoint and timeout are classified", async () => {
   const s = session()
   await until(s, (out) => out.includes("READY: launch"))
-  s.command("break /tmp/unverified.py:9")
+  s.command("break .scratch/unverified.py:9")
   await until(s, (out) => out.includes("ERR: unverified-breakpoint"))
   const t = session("--no-answer")
   await until(t, (out) => out.includes("ERR: timeout"))

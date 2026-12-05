@@ -259,5 +259,5 @@ pkill -f 'gdbserver' || true
 rm -f ./core ./core.* ~/core.*
 
 # Remove any scripted GDB files
-rm -f /tmp/debug-*.gdb
+rm -f .scratch/debug-*.gdb
 ```

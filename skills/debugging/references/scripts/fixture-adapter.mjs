@@ -70,7 +70,7 @@ function handle(request) {
       break
     case "stackTrace":
       response(request, {
-        stackFrames: [{ id: 42, name: "main", source: { path: "/tmp/program.py" }, line: 12, column: 3 }],
+        stackFrames: [{ id: 42, name: "main", source: { path: ".scratch/program.py" }, line: 12, column: 3 }],
       })
       break
     case "scopes":

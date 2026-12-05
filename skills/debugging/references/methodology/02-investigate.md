@@ -62,66 +62,43 @@ If two hypotheses have identical distinguishing evidence, they aren't actually d
 
 Branch depending on what's available.
 
-### Path A: Team mode ENABLED
+### Path A: Parallel Debug Squad (`/teammode` via `invoke_subagent`)
 
-When the `team_*` tools are present, create a **debug-squad** team and split investigation across members working on different evidence sources. This is the right default whenever you have ≥3 hypotheses and any of them would take >10 minutes to investigate single-threaded.
+When you have ≥3 hypotheses and any of them would take >10 minutes single-threaded, run a **debug-squad** team of specialist subagents (`sisyphus-junior` / `explore`) via `invoke_subagent` and coordinate via `send_message`:
 
-**Team spec** — write to `.omo/teams/debug-squad/config.json` under the project root (the project-scoped spec location the team loader reads):
+- **Runtime State Inspector** (`sisyphus-junior`): attach to the live process, hit breakpoints, read observed state (variables, heap, goroutines, stack, registers), and report verbatim via `send_message` with `file:line`/address refs. Never edit source or run git; ask the Lead before adding instrumentation (`breakpoint()`, `debugger;`, `dbg!`).
+- **Log Archaeologist** (`explore`): search server logs, stderr streams, and debug env output (`DEBUG`, `RUST_LOG`, `GODEBUG`, `PYTHONASYNCIODEBUG`), correlate timestamps, and flag silent catches, swallowed rejections, or HTTP 200 error payloads. Never edit source.
+- **Reproduction Engineer** (`sisyphus-junior`): build the smallest first-try repro (curl, vitest/pytest/go test, tmux, omowright/Playwright for browser bugs, pwntools for binaries). Save repro artifacts under `.scratch/` (or `$env:TEMP`) and tell the Lead to journal them. Browser bugs MUST drive a real browser (`references/tools/browser-qa.md`).
+- **Trace Correlator** (`explore`): cross-link findings from the other workers into a causal chain, surface missing evidence, and propose the next decisive runtime query. Signal the Lead if hypotheses diverge sharply (trigger for Oracle Triple).
 
-```json
-{
-  "name": "debug-squad",
-  "lead": { "kind": "subagent_type", "subagent_type": "sisyphus" },
-  "members": [
-    {
-      "kind": "category",
-      "category": "deep-low",
-      "prompt": "You are the Runtime State Inspector. Your job: attach to the live process, hit breakpoints, read program state (variables, heap, goroutines, stack, registers depending on runtime), and report observed values verbatim. Never guess — if you don't see the value, say so. Report back via team_send_message with file:line / address references and captured values. Never edit source code. Never run git commands. If you need an instrumentation statement added (breakpoint(), debugger;, dbg!, etc.), ask the Lead first."
-    },
-    {
-      "kind": "category",
-      "category": "deep-low",
-      "prompt": "You are the Log Archaeologist. Your job: grep server logs, stderr streams, SDK-internal debug output (DEBUG env, RUST_LOG, GODEBUG, PYTHONASYNCIODEBUG), and correlate timestamps. Produce a timeline of events with latencies. Flag anything that looks like a silent catch, a swallowed rejection, a panic recovered-and-ignored, a success response that contains failure signals (HTTP 200 with empty body, stopReason=error, exit 0 with error-in-stdout). Never edit source code."
-    },
-    {
-      "kind": "category",
-      "category": "deep-low",
-      "prompt": "You are the Reproduction Engineer. Your job: build the smallest reliable repro — a curl command, a vitest/pytest/go test, a tmux script, an omowright script for browser bugs, a pwntools script for binary targets. It must reproduce on first try and be copy-pasteable by the Lead. Document exact input, expected output, observed output. Save repro artifacts under /tmp/ and tell the Lead to journal them. If the bug is browser-based you MUST drive a real browser through omowright (references/tools/browser-qa.md) — do not simulate with curl."
-    },
-    {
-      "kind": "category",
-      "category": "deep-low",
-      "prompt": "You are the Trace Correlator. Your job: take findings from the other members and cross-link them. Build a causal chain from symptom to suspected cause. Identify missing evidence. Propose the next single most-decisive runtime query. Never edit source code; only reason across already-captured evidence. If hypotheses diverge sharply after correlation, tell the Lead immediately — that is the signal for the Oracle Triple."
-    }
-  ]
-}
-```
-
-**Assignment rule**: one hypothesis → one `team_task_create`. Give each hypothesis to the member whose evidence source is most likely to confirm or refute it. Broadcast the full hypothesis list once via `team_send_message(to="*")` so members know what the others are testing.
-
-**Lead responsibilities**:
-- Maintain the journal (members do not write to it).
-- Approve any source-code edits (including `debugger;` / `breakpoint()` / `dbg!` statements).
-- Synthesize member reports into updated hypothesis statuses.
-- Decide when to disband: `team_shutdown_request` → `team_approve_shutdown` → `team_delete`.
-
-**Team does NOT include Oracle** — Oracle is a hard-reject team member type. Oracle is used separately in Phase 4 (see `04-oracle-triple.md`).
+**Assignment & Lead rules**:
+- Assign one hypothesis per subagent; include the full hypothesis list in each `Prompt` (or update workers via `send_message`).
+- Lead maintains `.debug-journal.md` (workers do not edit it), approves any temporary instrumentation, synthesizes updates, and kills completed/unneeded workers via `manage_task`.
+- **Do NOT include Oracle in the squad** — Oracle is used separately in Phase 4 (`04-oracle-triple.md`).
 
 ### Path B: Team mode DISABLED
 
-Fan out async explore/deep subagents instead. Same rule: one hypothesis per subagent.
+Fan out async explore/deep subagents instead using `invoke_subagent`. Same rule: one hypothesis per subagent.
 
-```
-task(subagent_type="explore", load_skills=[], run_in_background=true,
-     prompt="[CONTEXT: bug summary + which hypothesis you own + what state to look at]
-     Runtime state investigation for hypothesis 1: ...")
-task(subagent_type="explore", load_skills=[], run_in_background=true,
-     prompt="Log/timing investigation for hypothesis 2: ...")
-task(category="deep-low", load_skills=[], run_in_background=true,
-     prompt="Reproduction minimizer for hypothesis 3: ...")
+```text
+invoke_subagent(
+  TypeName="explore",
+  Role="Runtime State Investigator",
+  Prompt="[CONTEXT: bug summary + which hypothesis you own + what state to look at] Runtime state investigation for hypothesis 1: ..."
+)
+invoke_subagent(
+  TypeName="explore",
+  Role="Log and Timing Investigator",
+  Prompt="Log/timing investigation for hypothesis 2: ..."
+)
+invoke_subagent(
+  TypeName="sisyphus-junior",
+  Role="Reproduction Minimizer",
+  Prompt="Reproduction minimizer for hypothesis 3: ..."
+)
 ```
 
-End your response, wait for completion notifications, then synthesize.
+End your turn, wait for reactive wakeup notifications (`send_message` from each subagent), then synthesize.
 
 ---
 

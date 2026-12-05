@@ -191,7 +191,9 @@ def test_pre_tool_use_denies_repeat_edit_or_write_on_file_that_failed_edit(
     # Then 1: must be denied with the exact required reason
     assert res_replace.decision == "deny"
     assert res_replace.reason == expected_reason
-    assert "STOP. A prior surgical edit on this file failed" in (res_replace.reason or "")
+    assert "STOP. A prior surgical edit on this file failed" in (
+        res_replace.reason or ""
+    )
     assert f"You MUST call 'view_file' on '{target_file}'" in (res_replace.reason or "")
 
     # When 2: agent attempts multi_replace_file_content on the locked file
@@ -427,11 +429,16 @@ def test_engine_run_post_and_pre_tool_use_end_to_end(
     }
     mock_stderr = io.StringIO()
     monkeypatch.setattr(sys, "stderr", mock_stderr)
-    exit_code = HookEngine.run(LifecycleEvent.POST_TOOL_USE, io.StringIO(json.dumps(post_payload)))
+    exit_code = HookEngine.run(
+        LifecycleEvent.POST_TOOL_USE, io.StringIO(json.dumps(post_payload))
+    )
     assert exit_code == 0
     captured = capsys.readouterr()
     assert json.loads(captured.out) == {}
-    assert f"[EditErrorRecovery] Surgical edit failed on '{target_file}'" in mock_stderr.getvalue()
+    assert (
+        f"[EditErrorRecovery] Surgical edit failed on '{target_file}'"
+        in mock_stderr.getvalue()
+    )
 
     # Step 2: PRE_TOOL_USE trying to write/edit the locked file without viewing
     pre_payload = {
@@ -440,7 +447,9 @@ def test_engine_run_post_and_pre_tool_use_end_to_end(
         "tool_name": "replace_file_content",
         "tool_input": {"TargetFile": target_file},
     }
-    exit_code = HookEngine.run(LifecycleEvent.PRE_TOOL_USE, io.StringIO(json.dumps(pre_payload)))
+    exit_code = HookEngine.run(
+        LifecycleEvent.PRE_TOOL_USE, io.StringIO(json.dumps(pre_payload))
+    )
     assert exit_code == 0
     captured_pre = capsys.readouterr()
     res_json = json.loads(captured_pre.out)
@@ -455,14 +464,18 @@ def test_engine_run_post_and_pre_tool_use_end_to_end(
         "tool_name": "view_file",
         "tool_input": {"AbsolutePath": target_file},
     }
-    exit_code = HookEngine.run(LifecycleEvent.PRE_TOOL_USE, io.StringIO(json.dumps(view_payload)))
+    exit_code = HookEngine.run(
+        LifecycleEvent.PRE_TOOL_USE, io.StringIO(json.dumps(view_payload))
+    )
     assert exit_code == 0
     captured_view = capsys.readouterr()
     view_res = json.loads(captured_view.out)
     assert view_res["decision"] == "allow"
 
     # Step 4: PRE_TOOL_USE editing the now-unlocked file
-    exit_code = HookEngine.run(LifecycleEvent.PRE_TOOL_USE, io.StringIO(json.dumps(pre_payload)))
+    exit_code = HookEngine.run(
+        LifecycleEvent.PRE_TOOL_USE, io.StringIO(json.dumps(pre_payload))
+    )
     assert exit_code == 0
     captured_post_view = capsys.readouterr()
     allow_res = json.loads(captured_post_view.out)
@@ -513,4 +526,3 @@ def test_edit_file_locks_on_error_and_read_file_unlocks(
     res_read = hook.execute(ctx_read)
     assert res_read.decision == "allow"
     assert isolated_state.is_locked(cid, target, cwd="C:/project") is False
-

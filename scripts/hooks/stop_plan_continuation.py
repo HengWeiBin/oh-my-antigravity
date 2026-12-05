@@ -6,6 +6,11 @@ import re
 from scripts.hooks.boulder import get_bound_active_plans
 from scripts.hooks.engine import BaseHook
 from scripts.hooks.models import HookContext, HookResult
+from scripts.hooks.utils import (
+    StopContinuationState,
+    extract_user_prompt,
+    has_stop_continuation_command,
+)
 
 UNCHECKED_RE = re.compile(r"^\s*[-*]\s*\[[\s~]\]")
 
@@ -19,7 +24,9 @@ def check_uncompleted_plans(
 
     Returns (has_uncompleted, total_unchecked, list_of_filenames).
     """
-    plan_files = get_bound_active_plans(payload, cwd=cwd, conversation_id=conversation_id)
+    plan_files = get_bound_active_plans(
+        payload, cwd=cwd, conversation_id=conversation_id
+    )
 
     unchecked_files: list[str] = []
     total_unchecked = 0
@@ -57,6 +64,29 @@ class StopPlanContinuationHook(BaseHook):
             return HookResult()
 
         if payload.get("continuationActive") is True or context.continuation_active:
+            return HookResult()
+
+        cid = (
+            context.conversation_id
+            or payload.get("conversationId")
+            or payload.get("conversation_id")
+            or ""
+        )
+        if not isinstance(cid, str):
+            cid = ""
+        artifact_dir = (
+            context.artifact_directory_path
+            or payload.get("artifactDirectoryPath")
+            or payload.get("artifact_directory_path")
+            or ""
+        )
+        if not isinstance(artifact_dir, str):
+            artifact_dir = ""
+        prompt = context.user_prompt or extract_user_prompt(payload)
+        if has_stop_continuation_command(prompt) or StopContinuationState.is_paused(
+            conversation_id=cid,
+            artifact_directory_path=artifact_dir or None,
+        ):
             return HookResult()
 
         has_uncompleted, total_unchecked, unchecked_files = check_uncompleted_plans(

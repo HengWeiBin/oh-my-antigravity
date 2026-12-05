@@ -82,15 +82,20 @@ When producing the plan, encode every executable item as a column-zero Markdown 
 
 When exploration is exhausted and the unknowns are answered, record the gate in the draft (`status: awaiting-approval`, approach, and the next workflow action), present a short brief once, then **wait for the user's explicit okay**. Approval authorizes plan creation only; any already-required review runs afterward under its existing authorization. Full mechanics: `references/full-workflow.md`.
 
-## Delegation (OpenCode-native)
+## Delegation (Antigravity-native)
 
-Fan out read-only research before deciding. Every delegated prompt names TASK / DELIVERABLE / SCOPE / VERIFY, states the role inside the prompt, and includes only the context the child needs:
+Fan out read-only research before deciding. Every delegated prompt names TASK / DELIVERABLE / SCOPE / VERIFY, states the role inside `Prompt`, and includes only the context the child needs:
 
+```text
+invoke_subagent(
+  TypeName="explore",
+  Role="Map the implementation surface",
+  Workspace="inherit",
+  Prompt="TASK: act as an explore subagent. DELIVERABLE: ... SCOPE: ... VERIFY: ... Report results via send_message."
+)
 ```
-task(subagent_type="explore", description="Map the implementation surface", prompt="TASK: act as an explorer. DELIVERABLE: ... SCOPE: ... VERIFY: ...")
-```
 
-Roles - the ONLY subagents you may spawn (all read-only, plus `oracle` for the high-accuracy review): `explore` (internal patterns/conventions/tests), `librarian` (external docs/contracts), `metis` (gap analysis), `momus` (high-accuracy plan review). Never dispatch with `category=` - categories spawn implementers - and never instruct a child to edit files. Full delegation/wait/fallback discipline is in `references/full-workflow.md`.
+Roles - the ONLY subagents you may spawn (all read-only, plus `oracle` for the high-accuracy review): `explore` (internal patterns/conventions/tests), `librarian` (external docs/contracts), `metis` (gap analysis), `momus` (high-accuracy plan review). Never spawn implementation workers (`sisyphus-junior`, `hephaestus`) and never instruct a child to edit product files. Full delegation/wait/fallback discipline is in `references/full-workflow.md`.
 
 ## Stop rules
 

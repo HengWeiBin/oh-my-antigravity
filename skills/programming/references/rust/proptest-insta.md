@@ -334,7 +334,7 @@ For regex filters applied to all snapshots in a test:
 #[test]
 fn with_filters() {
     let mut settings = insta::Settings::clone_current();
-    settings.add_filter(r"/tmp/[a-z0-9-]+", "[TMP]");
+    settings.add_filter(r"(?:[A-Z]:)?[\\/](?:tmp|Temp)[\\/][a-z0-9-]+", "[TMP]");
     settings.add_filter(r"\d+\.\d+ms", "[TIMING]");
     settings.bind(|| {
         let output = run_command();

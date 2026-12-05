@@ -24,8 +24,8 @@ tmux kill-session -t <session-name>
 tmux ls                                          # confirm gone
 
 # --- Temp fixtures / scratch scripts ---
-rm -f /tmp/debug-*.*
-ls /tmp/debug-*.* 2>/dev/null                    # confirm gone (ls returns non-zero when no match)
+rm -f "$TMPDIR"/debug-*.*                         # PowerShell: Remove-Item "$env:TEMP\debug-*.*" -ErrorAction SilentlyContinue
+ls "$TMPDIR"/debug-*.* 2>/dev/null               # confirm gone (PowerShell: Test-Path "$env:TEMP\debug-*.*")
 
 # --- Background processes (debugger-attached runtimes) ---
 pkill -f 'node --inspect' || true

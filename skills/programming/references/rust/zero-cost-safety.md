@@ -470,7 +470,7 @@ impl Drop for TempFile {
 }
 
 // Usage: file is auto-cleaned when `tmp` goes out of scope.
-let tmp = TempFile::new("/tmp/scratch.dat")?;
+let tmp = TempFile::new(std::env::temp_dir().join("scratch.dat"))?;
 ```
 
 ### Drop Order Is Part of the Contract

@@ -85,14 +85,29 @@ def test_worker_restrictions() -> None:
     assert not res3.allowed
     assert res3.decision == "deny"
 
-    # Subagent writing to rules/ should be denied
-    res4 = PermissionPolicy.evaluate(
-        role=AgentRole.WORKER,
-        tool_name="write_to_file",
-        target_path="rules/oh-my-openagent-rules.md",
-    )
-    assert not res4.allowed
-    assert res4.decision == "deny"
+    # Subagent writing to rules/ at plugin/config locations should be denied
+    for blocked_rules_path in [
+        "rules/oh-my-openagent-rules.md",
+        "C:/workspace/.agents/rules/custom.md",
+        "C:/Users/me/.gemini/config/plugins/oh-my-antigravity/rules/oh-my-openagent-rules.md",
+    ]:
+        res_rules = PermissionPolicy.evaluate(
+            role=AgentRole.WORKER,
+            tool_name="write_to_file",
+            target_path=blocked_rules_path,
+        )
+        assert not res_rules.allowed, f"Expected deny for {blocked_rules_path}"
+        assert res_rules.decision == "deny"
+
+    # Subagent writing to .omo/boulder.json should be denied
+    for boulder_path in [".omo/boulder.json", "/repo/.omo/boulder.json"]:
+        res_boulder = PermissionPolicy.evaluate(
+            role=AgentRole.WORKER,
+            tool_name="write_to_file",
+            target_path=boulder_path,
+        )
+        assert not res_boulder.allowed, f"Expected deny for {boulder_path}"
+        assert res_boulder.decision == "deny"
 
 
 def test_worker_allowed_paths() -> None:
@@ -105,14 +120,15 @@ def test_worker_allowed_paths() -> None:
     assert res1.allowed
     assert res1.decision == "allow"
 
-    # Subagent writing to .omo/boulder.json should be allowed
-    res2 = PermissionPolicy.evaluate(
-        role=AgentRole.WORKER,
-        tool_name="write_to_file",
-        target_path=".omo/boulder.json",
-    )
-    assert res2.allowed
-    assert res2.decision == "allow"
+    # Subagent writing to application rules/ source code should be allowed
+    for app_rules_path in ["src/rules/pricing.py", "/app/src/rules/validator.ts"]:
+        res2 = PermissionPolicy.evaluate(
+            role=AgentRole.WORKER,
+            tool_name="write_to_file",
+            target_path=app_rules_path,
+        )
+        assert res2.allowed, f"Expected allow for {app_rules_path}"
+        assert res2.decision == "allow"
 
     # Subagent writing to source code should be allowed
     res3 = PermissionPolicy.evaluate(
@@ -122,6 +138,17 @@ def test_worker_allowed_paths() -> None:
     )
     assert res3.allowed
     assert res3.decision == "allow"
+
+
+def test_orchestrator_plan_and_task_source_files_require_ask() -> None:
+    for code_path in ["src/planner.py", "src/task_runner.ts"]:
+        res = PermissionPolicy.evaluate(
+            role=AgentRole.ORCHESTRATOR,
+            tool_name="write_to_file",
+            target_path=code_path,
+        )
+        assert not res.allowed, f"Expected ask for {code_path}"
+        assert res.decision == "ask"
 
 
 def test_read_tools_always_allowed() -> None:

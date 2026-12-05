@@ -57,5 +57,7 @@ class FsyncSkipWarningHook(BaseHook):
             return HookResult(decision="allow")
         res = check_fsync_skip_warning(context.tool_name, context.tool_input)
         if res:
-            return HookResult(decision=res.get("decision", "ask"), reason=res.get("reason"))
+            return HookResult(
+                decision=res.get("decision", "ask"), reason=res.get("reason")
+            )
         return HookResult(decision="allow")

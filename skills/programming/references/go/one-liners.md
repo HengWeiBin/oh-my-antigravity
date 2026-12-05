@@ -131,7 +131,7 @@ Some scripts need deps the parent module does not have. Two options:
 ### Option A — script in its own tiny module
 
 ```bash
-mkdir /tmp/migrate-tool && cd $_
+TMP_MOD=$(mktemp -d) && cd "$TMP_MOD"   # PowerShell: $tmp = Join-Path $env:TEMP 'migrate-tool'; New-Item -ItemType Directory -Force $tmp; Set-Location $tmp
 go mod init scratch.local/migrate-tool
 go get github.com/pressly/goose/v3
 cat > main.go <<'EOF'
@@ -142,7 +142,7 @@ EOF
 go run .
 ```
 
-Run, then delete `/tmp/migrate-tool`. Throwaway.
+Run, then delete the temporary `migrate-tool` directory. Throwaway.
 
 ### Option B — `gorun` (community tool)
 

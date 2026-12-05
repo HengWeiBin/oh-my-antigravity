@@ -12,15 +12,20 @@ def verify_svg(filepath):
     print("  [OK] Valid XML and SVG tree structure")
     return root
 
+
 # 1. Parse and verify both files
 logo_root = verify_svg("assets/logo.svg")
 banner_root = verify_svg("assets/banner.svg")
 
 # 2. Check logo viewBox
-assert logo_root.attrib.get("viewBox") == "0 0 256 256", "Logo viewBox must be 0 0 256 256"
+assert logo_root.attrib.get("viewBox") == "0 0 256 256", (
+    "Logo viewBox must be 0 0 256 256"
+)
 
 # 3. Check banner viewBox
-assert banner_root.attrib.get("viewBox") == "0 0 1200 360", "Banner viewBox must be 0 0 1200 360"
+assert banner_root.attrib.get("viewBox") == "0 0 1200 360", (
+    "Banner viewBox must be 0 0 1200 360"
+)
 
 # 4. Check required strings in banner
 with open("assets/banner.svg", "r", encoding="utf-8") as f:
@@ -31,8 +36,8 @@ required_strings = [
     "The Ultimate Agent Orchestration Harness for Google Antigravity 2.0",
     "Antigravity 2.0 Native",
     "11 Orchestrated Agents",
-    "47 Bundled Skills",
-    "Python 3.13 Hook Engine"
+    "36 Bundled Skills",
+    "Python 3.13 Hook Engine",
 ]
 
 for s in required_strings:

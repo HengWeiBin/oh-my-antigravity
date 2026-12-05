@@ -2,15 +2,15 @@
 
 **Labels**: `ready-for-agent`  
 **Blocked by**: None  
-**Spec**: [0001-unified-hook-engine.md](file:///C:/Users/WBSC1/.gemini/config/plugins/oh-my-antigravity/docs/specs/0001-unified-hook-engine.md)
+**Spec**: [0001-unified-hook-engine.md](../specs/0001-unified-hook-engine.md)
 
 ## What it delivers
 Establishes the core data models (`LifecycleEvent`, `AgentRole`, `HookContext`, `HookResult`) and abstract `BaseHook` interface. Implements `HookEngine` and `HookPipeline` to manage hook lifecycle execution, JSON stream parsing, exception containment, and structured response serialization.
 
 ## Key Files
-- `[NEW]` [scripts/hooks/models.py](file:///C:/Users/WBSC1/.gemini/config/plugins/oh-my-antigravity/scripts/hooks/models.py)
-- `[NEW]` [scripts/hooks/engine.py](file:///C:/Users/WBSC1/.gemini/config/plugins/oh-my-antigravity/scripts/hooks/engine.py)
-- `[NEW]` [scripts/tests/test_hook_engine.py](file:///C:/Users/WBSC1/.gemini/config/plugins/oh-my-antigravity/scripts/tests/test_hook_engine.py)
+- `[NEW]` [scripts/hooks/models.py](../../scripts/hooks/models.py)
+- `[NEW]` [scripts/hooks/engine.py](../../scripts/hooks/engine.py)
+- `[NEW]` [scripts/tests/test_hook_engine.py](../../scripts/tests/test_hook_engine.py)
 
 ## Acceptance Criteria
 - [ ] `HookContext` dataclass encapsulates lifecycle event, conversation ID, tool metadata, user prompt, and parsed payload with immutable guarantees.

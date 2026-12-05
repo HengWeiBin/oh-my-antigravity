@@ -125,7 +125,7 @@ function fourGateManifest() {
 function sampleManifest() {
   return {
     schemaVersion: SCHEMA_VERSION,
-    sessionDir: "/tmp/session/20260101-120000",
+    sessionDir: ".scratch/session/20260101-120000",
     startedAt: "2026-01-01T12:00:00.000Z",
     finishedAt: null,
     elapsedMinutes: null,
