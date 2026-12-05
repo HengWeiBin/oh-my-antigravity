@@ -113,7 +113,7 @@ function initPipelineInspector() {
     'pre_tool_use': {
       title: isZh ? '工具執行前階段 (PreToolUse)' : 'Pre-Tool Security Gate (PreToolUse)',
       script: 'scripts/pre_tool_use.py',
-      timing: isZh ? '在變更型工具 (write_file, edit_file, write_to_file, replace_file_content, run_command) 執行前攔截' : 'Intercepts mutating tool calls before execution',
+      timing: isZh ? '在變更型工具 (write_file, edit_file, run_command) 執行前攔截' : 'Intercepts mutating tool calls (write_file, edit_file, run_command) before execution',
       action: isZh ? '角色權限守衛' : 'Role-Based Permission Enforcement',
       desc: isZh 
         ? '實施基於角色的嚴格權限邊界：主調度指揮官（sisyphus, atlas, prometheus）嚴禁直接修改原始碼；實作工匠（hephaestus, sisyphus-junior）嚴禁竄改外掛配置與規則。'
@@ -136,8 +136,8 @@ function initPipelineInspector() {
       timing: isZh ? '在會話結束或代理宣告完成時執行' : 'Fires on session termination or agent completion claim',
       action: isZh ? '計畫連續性維護與指標記錄' : 'Plan Continuity & Scratch Cleanup',
       desc: isZh 
-        ? '若待辦計畫中仍有未完成之任務，強制中斷代理的提早終止並要求繼續推進；任務全數完成時清理暫存資料並記錄指標。'
-        : 'Intercepts premature stops if tasks remain unfinished, forcing agent continuation until 100% done; cleans up scratch files on complete finish.',
+        ? '若待辦計畫中仍有未完成之任務，強制中斷代理的提早終止並要求繼續推進（可透過 /stop-continuation 安全跳脫）；任務全數完成時清理暫存資料並記錄指標。'
+        : 'Intercepts premature stops if tasks remain unfinished, forcing agent continuation until 100% done (with /stop-continuation escape hatch); cleans up scratch files on complete finish.',
       gate: isZh ? '計畫未達 100% 絕不允許提早收工。' : '100% or nothing gate; uncompleted plans cannot exit.'
     }
   };
