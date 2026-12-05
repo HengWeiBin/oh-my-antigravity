@@ -130,7 +130,9 @@ class SessionEditState:
                     except OSError:
                         pass
 
-    def lock_file(self, session_id: str, file_path: str, cwd: str | None = None) -> None:
+    def lock_file(
+        self, session_id: str, file_path: str, cwd: str | None = None
+    ) -> None:
         norm = normalize_path(file_path, cwd=cwd)
         if not norm:
             return
@@ -138,7 +140,9 @@ class SessionEditState:
         state[norm] = {"raw_path": file_path, "locked": True}
         self.save_state(session_id, state)
 
-    def unlock_file(self, session_id: str, file_path: str, cwd: str | None = None) -> bool:
+    def unlock_file(
+        self, session_id: str, file_path: str, cwd: str | None = None
+    ) -> bool:
         norm = normalize_path(file_path, cwd=cwd)
         if not norm:
             return False
@@ -149,7 +153,9 @@ class SessionEditState:
             return True
         return False
 
-    def is_locked(self, session_id: str, file_path: str, cwd: str | None = None) -> bool:
+    def is_locked(
+        self, session_id: str, file_path: str, cwd: str | None = None
+    ) -> bool:
         norm = normalize_path(file_path, cwd=cwd)
         if not norm:
             return False
@@ -224,14 +230,20 @@ class EditErrorRecoveryHook(BaseHook):
             return HookResult()
 
         # Monitor surgical edits for failure
-        if tool_name in ("replace_file_content", "multi_replace_file_content", "edit_file"):
+        if tool_name in (
+            "replace_file_content",
+            "multi_replace_file_content",
+            "edit_file",
+        ):
             has_error = bool(context.tool_error and context.tool_error.strip())
             if has_error:
                 target_file = extract_target_file(context.tool_input)
                 if target_file:
                     session_id = self._get_session_id(context)
                     self.state.lock_file(session_id, target_file, cwd=context.cwd)
-                    warning_msg = DIAGNOSTIC_WARNING_TEMPLATE.format(target_file=target_file)
+                    warning_msg = DIAGNOSTIC_WARNING_TEMPLATE.format(
+                        target_file=target_file
+                    )
                     return HookResult(additional_context=warning_msg)
 
         return HookResult()
@@ -240,7 +252,12 @@ class EditErrorRecoveryHook(BaseHook):
         tool_name = (context.tool_name or "").lower()
 
         # Unlock when file is inspected via view_file / read_file
-        if tool_name in ("view_file", "view_file_outline", "view_code_item", "read_file"):
+        if tool_name in (
+            "view_file",
+            "view_file_outline",
+            "view_code_item",
+            "read_file",
+        ):
             viewed_file = extract_target_file(context.tool_input)
             if viewed_file:
                 session_id = self._get_session_id(context)

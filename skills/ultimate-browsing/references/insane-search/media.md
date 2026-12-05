@@ -13,6 +13,12 @@ which yt-dlp || python3 -m yt_dlp --version
 - 없으면 `python3 -m yt_dlp`로 대체 (아래 모든 명령어에서 치환)
 - 미설치 시: `pip install yt-dlp`
 
+## Check options, then keep trying
+
+yt-dlp ships releases often, so the options you remember go stale fast. Read `yt-dlp --help` once at the start of any yt-dlp task and treat that output as the source of truth for options.
+
+When a fetch is blocked or fails, do not give up. Read the error, work out what is stopping the request, and find a way through: combine the options in the help broadly and keep changing the approach until one works. Say in one line which options you are about to use and why, then run. Report failure only after every option that could apply has been tried, and list what you tried.
+
 ## 핵심 명령어 (모든 지원 사이트 공통)
 
 ### 메타데이터 추출 (가장 범용)
@@ -27,8 +33,8 @@ title, uploader, duration, view_count, description, tags 등 구조화 JSON 반�
 ### 자막 추출
 
 ```bash
-yt-dlp --write-sub --write-auto-sub --sub-lang "en,ko" --skip-download -o "/tmp/%(id)s" "URL"
-cat /tmp/VIDEO_ID.*.vtt
+yt-dlp --write-sub --write-auto-sub --sub-lang "en,ko" --skip-download -o ".scratch/%(id)s" "URL"
+Get-Content .scratch\VIDEO_ID.*.vtt
 ```
 
 YouTube는 100개 언어 자동자막 지원. 다른 사이트는 자체 자막 제공 시에만 동작.
@@ -62,7 +68,7 @@ title, id, url, duration 반환. 채널 전체 영상 목록을 초고속 수집
 ```bash
 yt-dlp --write-comments --skip-download --write-info-json \
   --extractor-args "youtube:max_comments=20" \
-  -o "/tmp/%(id)s" "URL"
+  -o ".scratch/%(id)s" "URL"
 ```
 
 ## 지원 플랫폼 카테고리
@@ -119,5 +125,4 @@ yt-dlp --write-comments --skip-download --write-info-json \
 
 - 자동 생성 자막은 행간 중복 → 후처리 필요
 - generic extractor는 성공률 ~30% — 전용 extractor 있는 사이트 우선
-- 페이월/로그인 사이트는 대부분 실패
 - `--dump-json`이 가장 안전한 범용 명령 (다운로드 없음, 메타데이터만)

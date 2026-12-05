@@ -15,6 +15,33 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
+
+
+def quote_python_cmd(python_cmd: str) -> str:
+    """Quote python_cmd only when it represents a single filesystem path containing spaces.
+
+    Multi-token commands such as ``uv run python`` or ``py -3.13`` are returned unquoted.
+    """
+    cmd = python_cmd.strip().replace("\\", "/")
+    if not cmd or " " not in cmd:
+        return cmd
+
+    if (cmd.startswith('"') and cmd.endswith('"')) or (
+        cmd.startswith("'") and cmd.endswith("'")
+    ):
+        return cmd
+
+    if Path(cmd).exists():
+        return f'"{cmd}"'
+
+    tokens = cmd.split()
+    if "/" in cmd and not any(tok.startswith("-") for tok in tokens[1:]):
+        first_token = tokens[0]
+        if not (Path(first_token).is_file() or shutil.which(first_token)):
+            return f'"{cmd}"'
+
+    return cmd
 
 
 def detect_python() -> str:
@@ -23,10 +50,7 @@ def detect_python() -> str:
     Prefers sys.executable if Python >= 3.13, otherwise searches PATH for python3 or python.
     """
     if sys.version_info >= (3, 13) and sys.executable:
-        py_path = sys.executable.replace("\\", "/")
-        if " " in py_path and not (py_path.startswith('"') and py_path.endswith('"')):
-            return f'"{py_path}"'
-        return py_path
+        return quote_python_cmd(sys.executable)
 
     # Check python3 and python in PATH
     for candidate in ["python3", "python"]:
@@ -34,7 +58,11 @@ def detect_python() -> str:
         if p:
             try:
                 res = subprocess.run(
-                    [p, "-c", "import sys; sys.exit(0 if sys.version_info >= (3, 13) else 1)"],
+                    [
+                        p,
+                        "-c",
+                        "import sys; sys.exit(0 if sys.version_info >= (3, 13) else 1)",
+                    ],
                     capture_output=True,
                     check=False,
                 )
@@ -50,6 +78,52 @@ def normalize_dir_path(path: str | Path) -> str:
     """Normalize directory path with forward slashes and no trailing slash."""
     norm = str(Path(path).resolve()).replace("\\", "/")
     return norm.rstrip("/")
+
+
+def _validate_hooks_structure(parsed: Any) -> None:
+    """Validate that hooks config uses named hook group(s) with phase lists, not a legacy 'hooks' wrapper."""
+    if not isinstance(parsed, dict) or not parsed:
+        raise ValueError("Hooks configuration must be a non-empty JSON object")
+
+    if "hooks" in parsed:
+        raise ValueError(
+            "Hooks configuration uses legacy top-level 'hooks' wrapper; expected named hook group(s)"
+        )
+
+    group_count = 0
+    for group_name, phases in parsed.items():
+        if not isinstance(phases, dict) or not phases:
+            raise ValueError(
+                f"Named hook group '{group_name}' must be a non-empty object mapping phases to lists"
+            )
+        for phase_name, entries in phases.items():
+            if not isinstance(entries, list):
+                raise TypeError(
+                    f"Lifecycle phase '{group_name}.{phase_name}' must be a list"
+                )
+        group_count += 1
+
+    if group_count == 0:
+        raise ValueError(
+            "Hooks configuration must contain at least one named hook group"
+        )
+
+
+def _substitute_commands(node: Any, python_cmd: str, plugin_dir: str) -> Any:
+    """Recursively substitute {{PYTHON}} and {{PLUGIN_DIR}} inside 'command' string values."""
+    if isinstance(node, dict):
+        result: dict[str, Any] = {}
+        for key, value in node.items():
+            if key == "command" and isinstance(value, str):
+                result[key] = value.replace("{{PYTHON}}", python_cmd).replace(
+                    "{{PLUGIN_DIR}}", plugin_dir
+                )
+            else:
+                result[key] = _substitute_commands(value, python_cmd, plugin_dir)
+        return result
+    if isinstance(node, list):
+        return [_substitute_commands(item, python_cmd, plugin_dir) for item in node]
+    return node
 
 
 def render_hooks(
@@ -79,16 +153,10 @@ def render_hooks(
     norm_plugin_dir = normalize_dir_path(plugin_dir_path)
 
     if portable:
-        if not python_cmd:
-            python_cmd = "uv run python"
+        python_cmd = quote_python_cmd(python_cmd) if python_cmd else "uv run python"
         target_plugin_dir = "."
     else:
-        if not python_cmd:
-            python_cmd = detect_python()
-        else:
-            python_cmd = python_cmd.replace("\\", "/")
-            if " " in python_cmd and not (python_cmd.startswith('"') and python_cmd.endswith('"')):
-                python_cmd = f'"{python_cmd}"'
+        python_cmd = quote_python_cmd(python_cmd) if python_cmd else detect_python()
         target_plugin_dir = norm_plugin_dir
 
     template_path = plugin_dir_path / template_name
@@ -96,27 +164,18 @@ def render_hooks(
         raise FileNotFoundError(f"Hooks template not found: {template_path}")
 
     with open(template_path, "r", encoding="utf-8") as f:
-        template_content = f.read()
+        try:
+            parsed = json.load(f)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"Hooks template is invalid JSON: {exc}") from exc
 
-    rendered = (
-        template_content
-        .replace("{{PYTHON}}", python_cmd)
-        .replace("{{PLUGIN_DIR}}", target_plugin_dir)
-    )
-
-    # Validate JSON syntax
-    try:
-        parsed = json.loads(rendered)
-    except json.JSONDecodeError as exc:
-        raise ValueError(f"Rendered hooks configuration is invalid JSON: {exc}") from exc
-
-    # Validate required structure
-    if "hooks" not in parsed:
-        raise ValueError("Rendered hooks configuration missing top-level 'hooks' object")
+    _validate_hooks_structure(parsed)
+    rendered_obj = _substitute_commands(parsed, python_cmd, target_plugin_dir)
+    rendered_json = json.dumps(rendered_obj, indent=2) + "\n"
 
     output_path = plugin_dir_path / output_name
     with open(output_path, "w", encoding="utf-8") as f:
-        f.write(rendered)
+        f.write(rendered_json)
 
     return output_path
 

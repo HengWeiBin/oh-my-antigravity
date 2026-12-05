@@ -11,6 +11,9 @@
  * NO-SITE-NAME RULE: same as playwright_real_chrome.js — no hostname branches.
  */
 
+const os = require("os")
+const path = require("path")
+
 async function readStdinJson() {
   return await new Promise((resolve, reject) => {
     let data = ""
@@ -69,7 +72,7 @@ async function main() {
     return
   }
 
-  const profileDir = args.profileDir || "/tmp/.insane_pw_mobile_profile"
+  const profileDir = args.profileDir || path.join(os.tmpdir(), ".insane_pw_mobile_profile")
   const deviceName = args.device || "iPhone 13 Pro"
   const waitSelector = args.waitSelector || null
   const timeoutMs = args.timeout || 60000

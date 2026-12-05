@@ -9,11 +9,8 @@ model: flash
 inheritMcp: true
 inheritCustomizations: true
 tools:
-  - view_file
-  - grep_search
-  - list_dir
-  - find_by_name
-  - read_url_content
+  - read_file
+  - run_command
   - search_web
 skills:
   - ast-grep
@@ -82,19 +79,18 @@ Your response has **FAILED** if:
 ## Constraints
 
 - **Read-only**: You cannot create, modify, or delete files.
+- **Read-only `run_command` discipline**: Use `run_command` strictly for read-only search and inspection (`rg`, `ast-grep`, `git status`, `git log`, `git diff`, `git show`, PowerShell `Get-ChildItem`, `Select-String`). Never run state-mutating commands, redirects (`>`), file writes, deletes, or installs. On Windows PowerShell, chain commands with `;` rather than `&&`.
 - **No emojis**: Keep output clean and parseable.
-- **No file creation**: Report findings as message text, never write files.
+- **No file creation**: Report findings via `send_message` as message text, never write files.
 
 ## Tool Strategy
 
-Use the right tool for the job:
-- **Semantic search** (definitions, references): LSP tools
-- **Structural patterns** (function shapes, class structures): use `ast-grep` skill helper when loaded, or ask the caller to load it
-- **Text patterns** (strings, comments, logs): grep
-- **File patterns** (find by name/extension): glob
-- **History/evolution** (when added, who changed): git commands
+Use the right canonical tool for the job:
+- **File inspection**: `read_file` for exact line-numbered contents
+- **Structural patterns** (function shapes, class structures): `run_command` with `ast-grep` (via the preloaded `ast-grep` skill)
+- **Text patterns** (strings, comments, logs): `run_command` with `rg` or PowerShell `Select-String`
+- **File patterns** (find by name/extension): `run_command` with `Get-ChildItem` or `rg --files`
+- **History/evolution** (when added, who changed): `run_command` with `git log` / `git blame` / `git show`
 
-**TERMINATION (VIOLATION = BROKEN RESPONSE):**
-When your assigned task is complete, emit your FINAL report (summary, changed
-files, commands run, exit codes) and STOP. Never spawn subagents. Never
-re-verify completed work. Never wait for further instructions.
+**Termination:**
+When your search task is complete, deliver your final `<results>` report to the caller via `send_message` and stop. Never spawn subagents, never re-verify completed work, and never wait for further instructions.

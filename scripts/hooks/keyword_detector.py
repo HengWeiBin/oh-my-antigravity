@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 import re
 
 from scripts.hooks.engine import BaseHook
@@ -10,7 +9,7 @@ from scripts.hooks.utils import extract_user_prompt
 
 # Keyword → skill name mapping
 KEYWORD_SKILLS: dict[str, str] = {
-    "$start-work": "start-work",
+    "$start-work": "ulw-execute",
     "$ultrawork": "ultrawork",
     "$ulw": "ultrawork",
     "$review-work": "review-work",
@@ -20,9 +19,7 @@ KEYWORD_SKILLS: dict[str, str] = {
     "$programming": "programming",
     "$frontend": "frontend",
     "$debugging": "debugging",
-    "$init": "init",
     "$ulw-execute": "ulw-execute",
-    "$mass-ulw": "mass-ulw",
 }
 
 
@@ -37,12 +34,8 @@ FORWARDED_MARKER_RE = re.compile(
 )
 
 # Negation phrases preceding keyword (~20-30 chars on the same line)
-ENGLISH_NEGATION = (
-    r"\b(?:no|not|without|skip|(?:don['’]?t|do\s+not)\s+(?:use|run))\s+(?:the\s+|a\s+|any\s+)?"
-)
-CHINESE_NEGATION = (
-    r"(?:不要使用|不使用|不要|別用|别用|別使用|别使用|不觸發|不触发|不用|忽略)\s*(?:這個|这个|此)?"
-)
+ENGLISH_NEGATION = r"\b(?:no|not|without|skip|(?:don['’]?t|do\s+not)\s+(?:use|run))\s+(?:the\s+|a\s+|any\s+)?"
+CHINESE_NEGATION = r"(?:不要使用|不使用|不要|別用|别用|別使用|别使用|不觸發|不触发|不用|忽略)\s*(?:這個|这个|此)?"
 NEGATION_PATTERN = re.compile(
     rf"(?:{ENGLISH_NEGATION}|{CHINESE_NEGATION})\s*$",
     re.IGNORECASE,
@@ -56,7 +49,10 @@ def format_skill_instruction(skill_name: str, skill_content: str) -> str:
     return f"<skill-instruction>\n{content}\n</skill-instruction>"
 
 
-def get_keyword_detector_messages(payload: dict) -> list[dict]:
+def get_keyword_detector_messages(
+    payload: dict,
+    skill_resolver: SkillResolver | None = None,
+) -> list[dict]:
     """
     Detects special $keyword commands in the user prompt and triggers
     corresponding skill loading. Complements the existing /skill-name parsing.
@@ -100,8 +96,8 @@ def get_keyword_detector_messages(payload: dict) -> list[dict]:
             if kw not in KEYWORD_SKILLS:
                 continue
 
-            preceding = line[:m.start()]
-            window = preceding[max(0, len(preceding) - 30):]
+            preceding = line[: m.start()]
+            window = preceding[max(0, len(preceding) - 30) :]
             if NEGATION_PATTERN.search(window):
                 continue
 
@@ -110,7 +106,15 @@ def get_keyword_detector_messages(payload: dict) -> list[dict]:
     seen_skills: set[str] = set()
     messages: list[dict] = []
 
-    plugin_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    resolver = skill_resolver or SkillResolver()
+    workspace_paths_raw = payload.get("workspacePaths")
+    workspace_paths = (
+        [wp for wp in workspace_paths_raw if isinstance(wp, str) and wp]
+        if isinstance(workspace_paths_raw, list)
+        else None
+    )
+    cwd_raw = payload.get("cwd")
+    cwd = cwd_raw if isinstance(cwd_raw, str) and cwd_raw else None
 
     for keyword in valid_keywords:
         skill_name = KEYWORD_SKILLS.get(keyword)
@@ -120,15 +124,12 @@ def get_keyword_detector_messages(payload: dict) -> list[dict]:
 
         seen_skills.add(skill_name)
 
-        skill_path = os.path.join(plugin_dir, "skills", skill_name, "SKILL.md")
-        if os.path.isfile(skill_path):
-            try:
-                with open(skill_path, "r", encoding="utf-8") as f:
-                    skill_content = f.read()
-                formatted = format_skill_instruction(skill_name, skill_content)
-                messages.append({"systemMessage": {"systemMessage": formatted}})
-            except OSError:
-                pass
+        skill_def = resolver.resolve_skill(
+            skill_name, workspace_paths=workspace_paths, cwd=cwd
+        )
+        if skill_def:
+            formatted = format_skill_instruction(skill_def.name, skill_def.content)
+            messages.append({"systemMessage": {"systemMessage": formatted}})
 
     return messages
 
@@ -145,5 +146,8 @@ class KeywordDetectorHook(BaseHook):
         return "keyword_detector"
 
     def execute(self, context: HookContext) -> HookResult:
-        messages = get_keyword_detector_messages(context.raw_payload)
+        messages = get_keyword_detector_messages(
+            context.raw_payload,
+            skill_resolver=self.skill_resolver,
+        )
         return HookResult(injected_steps=messages)

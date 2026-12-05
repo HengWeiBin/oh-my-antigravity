@@ -7,9 +7,9 @@ description: "Remove unused code from this project with ultrawork mode, LSP-veri
 Dead code removal via massively parallel deep agents. You are the ORCHESTRATOR — you scan, verify, batch, then delegate ALL removals to parallel agents.
 
 <rules>
-- **LSP is law.** Verify with `LspFindReferences(includeDeclaration=false)` before ANY removal decision.
+- **Verify zero references before removal.** Confirm with `codegraph_explore` (when `.codegraph/` exists), `rg` across the repo, or configured LSP find-references before ANY removal decision.
 - **Never remove entry points.** `src/index.ts`, `src/cli/index.ts`, test files, config files, `packages/` — off-limits.
-- **You do NOT remove code yourself.** You scan, verify, batch, then fire deep agents. They do the work.
+- **You do NOT remove code yourself.** You scan, verify, batch, then spawn `hephaestus` subagents via `invoke_subagent`. They do the work.
 </rules>
 
 <false-positive-guards>
@@ -36,32 +36,35 @@ bunx tsc --noEmit --noUnusedLocals --noUnusedParameters 2>&1
 ```
 This gives you the definitive list of unused locals, imports, parameters, and types with exact file:line locations.
 
-**Explore agents (fire ALL simultaneously as background):**
+**Explore subagents (spawn simultaneously via `invoke_subagent`):**
 
-```
-task(subagent_type="explore", run_in_background=true, load_skills=[],
-  description="Find orphaned files",
-  prompt="Find files in src/ NOT imported by any other file. Check all import statements. EXCLUDE: index.ts, *.test.ts, entry points, .md, packages/. Return: file paths.")
+```text
+invoke_subagent(
+  TypeName="explore",
+  Role="Orphaned File Finder",
+  Prompt="Find files in src/ NOT imported by any other file. Check all import statements. EXCLUDE: index.ts, *.test.ts, entry points, .md, packages/. Return file paths via send_message."
+)
 
-task(subagent_type="explore", run_in_background=true, load_skills=[],
-  description="Find unused exported symbols",
-  prompt="Find exported functions/types/constants in src/ that are never imported by other files. Cross-reference: for each export, grep the symbol name across src/ — if it only appears in its own file, it's a candidate. EXCLUDE: src/index.ts exports, test files. Return: file path, line, symbol name, export type.")
+invoke_subagent(
+  TypeName="explore",
+  Role="Unused Export Finder",
+  Prompt="Find exported functions/types/constants in src/ that are never imported by other files. Cross-reference: for each export, search the symbol name across src/ — if it only appears in its own file, it's a candidate. EXCLUDE: src/index.ts exports, test files. Return file path, line, symbol name, export type via send_message."
+)
 ```
 
 </parallel-scan>
 
-Collect all results into a master candidate list.
+End your turn to wait for reactive wakeup (`send_message`) results, then collect all candidates into a master list.
 
 ---
 
-## PHASE 2: VERIFY — LSP Confirmation (Zero False Positives)
+## PHASE 2: VERIFY — Reference Confirmation (Zero False Positives)
 
-For EACH candidate from Phase 1:
+For EACH candidate from Phase 1, verify references across the workspace (`codegraph_explore`, `rg` / `Select-String`, or configured LSP find-references):
 
-```typescript
-LspFindReferences(filePath, line, character, includeDeclaration=false)
-// 0 references → CONFIRMED dead
-// 1+ references → NOT dead, drop from list
+```text
+// 0 references outside declaration -> CONFIRMED dead
+// 1+ references -> NOT dead, drop from list
 ```
 
 Also apply the false-positive-guards above. Produce a confirmed list:
@@ -107,25 +110,23 @@ Files in the same directory CAN be batched together (they won't conflict as long
 
 ---
 
-## PHASE 4: EXECUTE — Fire Parallel Deep Agents
+## PHASE 4: EXECUTE — Spawn Parallel `hephaestus` Subagents
 
-For EACH batch, fire a deep agent:
+For EACH batch, spawn a `hephaestus` subagent (including `/programming` and `/git` in `Prompt` so both skills auto-load):
 
-```
-task(
-  category="deep",
-  load_skills=["typescript-programmer", "git-master"],
-  run_in_background=true,
-  description="Remove dead code batch N: [brief description]",
-  prompt="[see template below]"
+```text
+invoke_subagent(
+  TypeName="hephaestus",
+  Role="Dead Code Remover (Batch N)",
+  Prompt="/programming\n/git\n\n[see template below]"
 )
 ```
 
 <agent-prompt-template>
 
-Every deep agent gets this prompt structure (fill in the specifics per batch):
+Every subagent gets this prompt structure (fill in the specifics per batch):
 
-```
+```text
 ## TASK: Remove dead code from [file list]
 
 ## DEAD CODE TO REMOVE
@@ -139,19 +140,19 @@ Every deep agent gets this prompt structure (fill in the specifics per batch):
 
 ## PROTOCOL
 
-1. Read each file to understand exact syntax at the target lines
-2. For each symbol, run LspFindReferences to RE-VERIFY it's still dead (another agent may have changed things)
-3. Apply the change:
+1. Read each file via `read_file` to understand exact syntax at the target lines
+2. For each symbol, re-verify zero references across the repo (another batch may have changed things)
+3. Apply the change via `edit_file`:
    - Unused import (only symbol in line): remove entire import line
    - Unused import (one of many): remove only that symbol from the import list
    - Unused constant/function/type: remove the declaration. Clean up trailing blank lines.
    - Unused parameter: prefix with `_` (do NOT remove — required by signature)
-   - Dead file: delete with `rm`
-4. After ALL edits in this batch, run: `bun run typecheck`
-5. If typecheck fails: `git checkout -- [files]` and report failure
-6. If typecheck passes: stage ONLY your files and commit:
-   `git add [your-specific-files] && git commit -m "refactor: remove dead code from [brief file list]"`
-7. Report what you removed and the commit hash
+   - Dead file: delete with `Remove-Item` (PowerShell) or `rm` (POSIX)
+4. After ALL edits in this batch, run `bun run typecheck` via `run_command`
+5. If typecheck fails: `git checkout -- [files]` and report failure via `send_message`
+6. If typecheck passes: stage ONLY your files and commit (PowerShell `;`, POSIX `&&`):
+   `git add [your-specific-files]; if ($LASTEXITCODE -eq 0) { git commit -m "refactor: remove dead code from [brief file list]" }`
+7. Report what you removed and the commit hash via `send_message`
 
 ## CRITICAL
 - Stage ONLY your batch's files (`git add [specific files]`). NEVER `git add -A` — other agents are working in parallel.
@@ -161,7 +162,7 @@ Every deep agent gets this prompt structure (fill in the specifics per batch):
 
 </agent-prompt-template>
 
-Fire ALL batches simultaneously. Wait for all to complete.
+Launch all batches in one turn, then end your turn to receive completion `send_message` notifications.
 
 ---
 

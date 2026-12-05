@@ -1,6 +1,6 @@
 ---
 name: ultrawork
-description: Binding ultrawork mode directive for omo on Codex. When a prompt contains ultrawork or ulw, the omo UserPromptSubmit hook injects a short bootstrap that points at this file. Read the whole file and follow every rule in it for the rest of the task.
+description: Binding ultrawork mode directive for oh-my-antigravity. When a prompt contains ultrawork or ulw, the PreInvocation hook injects a short bootstrap that points at this file. Read the whole file and follow every rule in it for the rest of the task.
 metadata:
   short-description: Binding ultrawork mode directive
 ---
@@ -95,7 +95,7 @@ count.
 For TUI visual QA, render the terminal through the real xterm.js web
 terminal and screenshot it - never a `tmux capture-pane` dump, which
 degrades color and wide-glyph width. In this repo:
-`node "<skill-root>/../visual-qa/scripts/web-terminal-visual-qa.mjs" --title "<surface>" --command "<cmd>" --input "{Enter}" --evidence-dir <dir>`
+`node "<plugin-root>/skills/visual-qa/scripts/web-terminal-visual-qa.mjs" --title "<surface>" --command "<cmd>" --input "{Enter}" --evidence-dir <dir>`
 (live pty + xterm.js in Chrome; `--from-file <capture>` replays a raw
 stream). Outside this repo, capture equivalent browser-rendered terminal
 evidence: screenshot + plain transcript + cleanup receipt.
@@ -111,24 +111,24 @@ task is a defect. Open a skill's body only when THIS session will
 execute its workflow; skills a delegated session needs are named in
 its prompt and read there, not here.
 Next, fire the first discovery wave in ONE parallel action (Finding
-things below): direct lookups plus `explorer` / `librarian` children
+things below): direct lookups plus `explore` / `librarian` subagents
 for unfamiliar layout or external contracts.
 Then run Tier triage (above) on the change set and record the tier —
 tier sizes evidence and review, never who plans. Size planning by
 what the wave left UNDECIDED, not by how many steps you can list:
-spawn the `plan` agent only when open design decisions remain —
+spawn the `prometheus` agent only when open design decisions remain —
 unclear module boundaries, several viable decompositions, or a
 multi-file build whose dependency order is not obvious — pass it the
 gathered findings (file:line facts, constraints, unknowns), and
 follow its wave order, parallel grouping, and verification exactly.
 A known procedure — however many steps — and questions about work you
 are delegating never justify a planner: plan directly in the notepad.
-Never spawn `plan` before the discovery wave has returned.
+Never spawn `prometheus` before the discovery wave has returned.
 
-## 1. Create the goal with binding success criteria
-Call `create_goal` (or open your reply with a `# Goal` block treated as
-binding) using exactly `objective`. Do not include `status`. Goals are
-unlimited; never invent a numeric budget or limit.
+## 1. Establish the binding goal and success criteria
+Open your reply (and durable notepad) with a binding `# Goal` block
+defining `objective` and upfront success criteria. Never invent a numeric
+budget or limit.
 The criteria MUST list, upfront:
 - The user-visible deliverable in one line, and the tier with its
   justification.
@@ -146,7 +146,7 @@ These scenarios are the contract. You are not done until every one of
 them PASSES with its evidence captured.
 
 ## 2. Open the durable notepad
-Run: `NOTE=$(mktemp -t ulw-$(date +%Y%m%d-%H%M%S).XXXXXX.md)`. Echo the
+Create a durable notepad file under `.omo/notepads/ulw-<YYYYMMDD-HHMMSS>.md` (or `$env:TEMP\ulw-<timestamp>.md` outside a repo) via `write_file`. Echo the
 path. Initialise it with these sections and APPEND (never rewrite) as
 you work:
 
@@ -184,16 +184,15 @@ the WHOLE notepad FIRST before any other action, then resume from
 state from the notepad; do not re-plan from scratch or re-run completed
 steps.
 
-## 3. Register obsessive todos via `update_plan`
-The todo tool is Codex `update_plan` — your live, user-visible
-checklist. Translate every action from the plan into one `update_plan`
-step — one step per atomic work unit: an edit plus its verification, a
+## 3. Register obsessive todos in the notepad
+Track every atomic action from the plan in the notepad's `## Now` and `## Todo`
+checklist — one step per atomic work unit: an edit plus its verification, a
 QA scenario run, a teardown. Keep each step small enough to finish
 within a few tool calls.
-Call `update_plan` on EVERY state transition — the instant a step starts
+Update the checklist on EVERY state transition — the instant a step starts
 (mark it `in_progress`) and the instant it finishes (mark it `completed`
 and the next `in_progress`). Exactly ONE `in_progress` at a time. Mark
-completed IMMEDIATELY — never batch, never let the rendered plan lag
+completed IMMEDIATELY — never batch, never let the checklist lag
 behind reality. Add newly discovered steps the moment they surface
 instead of waiting for the next pass. Step text encodes WHERE / WHY
 (which criterion it advances) / HOW / VERIFY:
@@ -222,13 +221,14 @@ serialize only when one output strictly feeds the next.
   symbol-shaped.
 - Structural shapes — call/function/class/import patterns, codemods →
   the `ast-grep` skill or `sg` CLI with `$VAR` / `$$$` metavars.
-- Text / strings / comments / logs → `rg`. File-name discovery →
-  `glob` / `find`. Verbatim content → `read`.
+- Text / strings / comments / logs → `rg` or PowerShell `Select-String`. File-name discovery →
+  `Get-ChildItem -Recurse` / `rg --files`. Verbatim content → `read_file`.
 When discovery needs multiple angles or the module layout is
-unfamiliar, delegate to the `explorer` subagent (read-only codebase
+unfamiliar, delegate to the `explore` subagent (read-only codebase
 search, absolute-path results). For research that leaves the repo —
-library/API/docs/web — delegate to the `librarian` subagent. Spawn them
-`fork_context: false` and keep doing root work while they run.
+library/API/docs/web — delegate to the `librarian` subagent via
+`invoke_subagent(TypeName="explore"|"librarian", Role=..., Workspace="inherit", Prompt="TASK: ...")`
+and keep doing root work while they run.
 
 # Execution loop (PIN → RED → GREEN → SURFACE → CLEAN)
 Until every success criterion PASSES with its evidence captured:
@@ -270,11 +270,11 @@ Until every success criterion PASSES with its evidence captured:
    (`tmux kill-session -t ulw-qa-<criterion>`; verify with `tmux ls`),
    browser / Playwright contexts (`.close()`), containers
    (`docker rm -f`), bound ports (`lsof -i :<port>` empty), temp
-   sockets / files / dirs (`rm -rf` the `mktemp` paths), QA-only env
+   temp paths (`Remove-Item -Recurse -Force <temp_path>`), QA-only env
    vars. Append a one-line cleanup receipt to the notepad next to the
-   artifact, e.g. `cleanup: killed 12345; tmux kill-session ulw-qa-foo;
-   rm -rf /tmp/ulw.aB12cD`. No receipt → criterion stays in_progress.
-6. Verify: LSP diagnostics clean on changed files + full test suite
+   artifact, e.g. `cleanup: stopped pid 12345; closed browser;
+   removed $env:TEMP\ulw-qa-foo`. No receipt → criterion stays in_progress.
+6. Verify: diagnostics clean on changed files + full test suite
    green (no skipped, no xfail added this turn).
 7. Mark completed. Append non-obvious findings / learnings.
 8. After each increment, re-run every criterion's scenario. Record
@@ -294,20 +294,20 @@ review passes, and `BLOCKED: <reason>` only when it cannot progress.
 Track spawned agent names locally. Antigravity will notify you of updates automatically when a subagent replies.
 Treat a running child as alive and keep doing independent root work.
 Fallback only when the child is completed without the
-deliverable, ack-only, or no longer running. If that followup is still
+deliverable, ack-only, or no longer running. If a follow-up `send_message` is still
 silent or ack-only, record the result as inconclusive, do not count it
-as approval/pass, close it if safe, and respawn a smaller
-`fork_context: false` task with the missing deliverable.
+as approval/pass, terminate it via `manage_subagents` / `manage_task`, and respawn a smaller
+self-contained `invoke_subagent` task with the missing deliverable.
 
 # Subagent-dependent transition barrier
-Do not mark an `update_plan` step `completed` while an active child owns
+Do not mark a checklist step `completed` while an active child owns
 evidence for that step. Do not start dependent implementation until the
 audit, research, or review result is integrated or explicitly recorded
 as inconclusive. Do not generate a plan before spawned research lanes
 that feed the plan have returned or been closed as inconclusive.
 Spawn every independent child for the current wave first. After the wave
 is launched, wait for each spawned child to reach terminal status
-before any dependent `update_plan` transition, implementation tool call, plan
+before any dependent checklist transition, implementation tool call, plan
 drafting, approval-gate work, PR handoff, or final response.
 Do not write the final answer, PR handoff, or completion summary while
 active child agents remain open. Yield execution (stop calling tools) and let the Antigravity system notify you when subagents update. If a subagent is stuck or silent for a long time, you may check on it by sending a query message or killing it via `manage_subagents` and respawn if necessary.

@@ -91,7 +91,7 @@ cd "$WORKTREE_PATH"
 
 Drive all implementation through the `ulw-loop` skill (your harness's native ultrawork loop) from inside the worktree. Do not free-hand the work: `ulw-loop` decomposes the brief into goals with binary success criteria, delegates code edits and QA to right-sized subagents, and — the reason it is mandatory here — forces every success criterion to be proven with evidence-bound **manual QA on a real surface**, not just a green test suite.
 
-**Manual QA is the gate, not the tests.** This repo's rule is absolute: a change that reaches OpenCode or Codex is not done until you have driven the real harness (tmux / HTTP / browser / GUI — use the manual-QA channel table in the `ulw-loop` skill) AND written the evidence to disk. No evidence file means the QA did not happen, and you may NOT commit or push. "It typechecks" and "`bun test` is green" are NOT QA.
+**Manual QA is the gate, not the tests.** This repo's rule is absolute: a change that reaches the agent/plugin runtime is not done until you have driven the real harness (tmux / HTTP / browser / GUI — use the manual-QA channel table in the `ulw-loop` skill) AND written the evidence to disk. No evidence file means the QA did not happen, and you may NOT commit or push. "It typechecks" and "`bun test` is green" are NOT QA.
 
 <implementation>
 
@@ -101,7 +101,7 @@ Within each PR, stay minimal: deliver its one slice, add the test, prove it, sto
 
 ### Commit strategy
 
-`ulw-loop` commits through `git-master`. Keep commits atomic so that if CI fails on one change you can isolate and fix it without unwinding everything:
+`ulw-loop` commits through the `git` skill. Keep commits atomic so that if CI fails on one change you can isolate and fix it without unwinding everything:
 
 ```
 3+ files changed  → 2+ commits minimum
@@ -223,15 +223,15 @@ Read the logs, then fix per the iteration discipline below.
 
 The review-work skill launches 5 parallel sub-agents (goal verification, QA, code quality, security, context mining). All 5 must pass.
 
-Invoke review-work after CI passes — there's no point reviewing code that doesn't build:
+Invoke `review-work` via `invoke_subagent` after CI passes — there's no point reviewing code that doesn't build:
 
-```
-task(
-  category="unspecified-high",
-  load_skills=["review-work"],
-  run_in_background=false,
-  description="Post-implementation review of PR changes",
-  prompt="Review the implementation work on branch {BRANCH_NAME}. The worktree is at {WORKTREE_PATH}. Goal: {ORIGINAL_GOAL}. Constraints: {CONSTRAINTS}. Run command: bun run dev (or as appropriate)."
+```text
+invoke_subagent(
+  TypeName="momus",
+  Role="Post-implementation gate reviewer",
+  Model="inherit",
+  Workspace="inherit",
+  Prompt="Follow the review-work skill (skills/review-work/SKILL.md). Review the implementation work on branch {BRANCH_NAME}. The worktree is at {WORKTREE_PATH}. Goal: {ORIGINAL_GOAL}. Constraints: {CONSTRAINTS}. Run command: bun run dev (or as appropriate). Report findings via send_message."
 )
 ```
 
@@ -394,7 +394,7 @@ git rebase "origin/$BASE_BRANCH"
 | Violation | Why it fails | Severity |
 |-----------|-------------|----------|
 | Working in main worktree instead of isolated worktree | Pollutes user's working directory, may destroy uncommitted work | CRITICAL |
-| Committing or pushing without manual-QA evidence on disk | "Tests pass" never proves the feature works; the repo forbids it for OpenCode/Codex-touching changes | CRITICAL |
+| Committing or pushing without manual-QA evidence on disk | "Tests pass" never proves the feature works; the repo forbids it for runtime-touching changes | CRITICAL |
 | Pushing directly to dev/master | Bypasses review entirely | CRITICAL |
 | Skipping CI gate after code changes | review-work and Cubic may pass on stale code | CRITICAL |
 | Skipping Cubic because it found issues | Only an exhausted quota justifies a skip; real issues must be fixed and re-pushed | HIGH |
@@ -402,5 +402,5 @@ git rebase "origin/$BASE_BRANCH"
 | Deleting worktree on failure | User loses ability to inspect/resume | HIGH |
 | Ignoring Cubic false positives without justification | Cubic issues should be evaluated, not blindly dismissed | MEDIUM |
 | Bundling independent slices into one big PR | Atomic review dies — a 2000-line PR gets rubber-stamped, regressions hide, and one bad slice blocks all the others | HIGH |
-| Giant single commits | Harder to isolate failures, violates git-master principles | MEDIUM |
+| Giant single commits | Harder to isolate failures, violates atomic `git` commit principles | MEDIUM |
 | Not running local checks before push | Wastes CI time on obvious failures | MEDIUM |

@@ -248,7 +248,7 @@ curl -sL "https://syndication.twitter.com/srv/timeline-profile/screen-name/{hand
 curl -sL "https://hacker-news.firebaseio.com/v0/topstories.json?limitToFirst=10&orderBy=%22%24key%22"
 
 # YouTube 자막
-yt-dlp --write-sub --write-auto-sub --sub-lang "en,ko" --skip-download -o "/tmp/%(id)s" "URL"
+yt-dlp --write-sub --write-auto-sub --sub-lang "en,ko" --skip-download -o ".scratch/%(id)s" "URL"
 ```
 
 ## No-Site-Name Rule

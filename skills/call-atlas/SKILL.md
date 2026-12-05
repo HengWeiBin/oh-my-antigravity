@@ -5,19 +5,20 @@ description: "Call Atlas subagent directly to execute tasks. Trigger when the us
 
 # Call Atlas
 
-This skill automates the packaging of your message and forwards it directly to the Atlas subagent.
+This skill forwards the user's execution request directly to the `atlas` subagent (Master Orchestrator, paired with `ulw-execute`).
 
 ## Instructions
 
 When this skill is loaded, do the following:
-1. Extract the core task or message provided by the user.
-2. Formulate a call to the `invoke_subagent` tool with the following configurations:
-   - **TypeName**: `atlas`
-   - **Role**: `Atlas - Master Orchestrator`
-   - **Prompt**:
+1. Extract the core task, plan path, or message provided by the user.
+2. Call `invoke_subagent` with flat canonical parameters:
+   - `TypeName`: `"atlas"`
+   - `Role`: `"Atlas - Master Orchestrator"`
+   - `Workspace`: `"inherit"`
+   - `Prompt`:
      ```text
-     [User's Message]
+     [User's Message — include plan path or ulw-execute context if applicable]
      ```
-3. Do NOT execute any other operations (such as file edits, command execution, or other tool calls) that are not explicitly specified by the Subagent or the User.
-4. Execute the `invoke_subagent` tool immediately.
-5. If the Subagent asks the user any questions, the main Agent must forward the questions directly to the user and is strictly forbidden from answering them on the user's behalf.
+3. Do NOT perform duplicate exploration, file edits (`write_file`, `edit_file`), or `run_command` work yourself unless explicitly requested by Atlas or the user.
+4. Wait for Atlas to report back via `send_message` (do not poll).
+5. If Atlas asks the user any clarifying questions, forward those questions in plain text directly to the user and wait for the user's answer—never answer on the user's behalf.

@@ -1,165 +1,146 @@
 ---
 name: security-research
-description: "Team Mode security research skill. Orchestrates 3 vulnerability hunters and 2 PoC engineers to audit a codebase in parallel, prove exploitability, classify root causes, and calibrate severity by actual exploitability. Use for security review, vulnerability research, exploitability audit, pre-release security check, threat model validation, and `/security-research`. Triggers: 'security-research', 'security research', 'security review', 'vulnerability audit', 'exploitability audit', '보안 리뷰', '취약점 감사'."
+description: "Evidence-based parallel security audit skill. Orchestrates 3 vulnerability hunters and 2 PoC verification engineers via native invoke_subagent to identify attack paths, prove exploitability safely, classify CWE root causes, and calibrate severity. Triggers: 'security-research', 'security research', 'security review', 'vulnerability audit', 'exploitability audit'."
 ---
 
-# Security Research - Team Mode Vulnerability Audit
+# Security Research — Parallel Vulnerability Audit
 
-Use this skill to run a parallel security audit that separates real exploitability from generic concern. The team has 3 vulnerability hunters and 2 PoC engineers.
+Run an evidence-based, exploitability-driven security audit using 5 cooperating subagents: **3 Vulnerability Hunters** and **2 PoC/Verification Engineers**. Every surviving finding must be backed by concrete code evidence, an attacker capability, a reachable path, and either a minimal safe PoC or a rigorous static proof.
 
-## Hard Preconditions
+## Preconditions & Target Resolution
 
-Before starting, verify:
+Before spawning subagents:
 
-1. `team_*` tools are available. If not, stop and tell the user:
-   `security-research requires team-mode. Set team_mode.enabled: true in your oh-my-openagent config, restart opencode, then retry.`
-2. You are in the main session, not a background subagent.
-3. You have a concrete target: repository, diff range, PR, release candidate, path list, or threat surface.
+1. Confirm you are running in the orchestrator/main session with `invoke_subagent` available.
+2. Identify the concrete audit target: repository, git diff range, PR, release candidate, directory list, or threat surface.
+3. If no target was specified, default to the current branch diff against its upstream/merge base; if the working tree has no diff, audit security-sensitive entry points across the repository.
+4. If scope or constraints (such as offline-only or read-only checks) remain ambiguous, ask the user directly in plain text before launching workers—never invoke deprecated or unavailable host tools.
 
-If the user provided no target, audit the current repository and current branch diff against its upstream or merge base. If there is no diff, audit the security-sensitive surfaces in the working tree.
+## Severity & Evidence Rules
 
-## Severity Standard
+Use CWE for root-cause classification, OWASP WSTG/ASVS for control verification, and CVSS v4.0 concepts for exploitability/impact reasoning:
 
-Use these references as the scoring frame:
+- **No severity without an attack path.** Reject generic hardening advice unless linked to a concrete reachable weakness.
+- **No Critical or High rating** without explicit exploit preconditions, attacker-controlled input, and demonstrated impact.
+- **Keep CWE distinct from severity.** A CWE describes the bug class; exploitability and blast radius determine severity.
+- **Safety first.** Never run destructive payloads or test against external/production systems. Use local fixtures, dry runs, unit-test harnesses, or static data-flow proofs.
 
-- CWE for root-cause weakness classification: https://cwe.mitre.org/
-- OWASP WSTG for test methodology: https://devguide.owasp.org/en/06-verification/01-guides/01-wstg/
-- OWASP ASVS for control verification: https://owasp.org/www-project-application-security-verification-standard/
-- CVSS v4.0 for exploitability and impact scoring: https://www.first.org/cvss/v4.0/specification-document
+---
 
-Rules:
+## Audit Team Architecture
 
-- No severity without an attack path.
-- No critical or high finding without concrete exploit preconditions and impact.
-- Keep CWE category separate from severity.
-- Prefer a small, reproducible PoC over theoretical language.
-- Never run destructive exploits against real services or third-party systems.
-- Use local fixtures, toy payloads, dry runs, or static proof when real execution would be unsafe.
+Spawn all subagents using **flat** `invoke_subagent(TypeName=..., Role=..., Prompt=...)` calls (one call per subagent; never pass a batched subagent array object). Coordinate findings via `send_message` and persist intermediate candidate/PoC artifacts under `.scratch/security-research/` when the finding set is large.
 
-## Team Roster
+| Role | `TypeName` | Focus |
+|------|------------|-------|
+| `auth-access-hunter` | `oracle` | Authentication, authorization, access control, session/token handling, tenant isolation, confused-deputy flaws |
+| `injection-validation-hunter` | `oracle` | Injection (SQL, command, template, XSS), SSRF, path traversal, unsafe deserialization, input validation & sink reachability |
+| `secrets-supply-hunter` | `explore` | Hardcoded secrets, credential/env exposure, filesystem/subprocess/archive handling, hook/MCP/config boundaries, dependency & supply-chain surface |
+| `poc-verifier-a` | `sisyphus-junior` | Build minimal, safe local PoCs or test harnesses for top candidate findings to prove exploitability |
+| `poc-verifier-b` | `sisyphus-junior` | Independently reproduce, falsify, or test control bypasses; downgrade or reject candidates without a working path |
 
-Create one Team Mode run with these 5 members:
-
-| Member | Kind | Category | Role |
-|--------|------|----------|------|
-| `surface-hunter` | category | `deep` | Map entry points, trust boundaries, and reachable attack surfaces. |
-| `auth-data-hunter` | category | `ultrabrain` | Hunt auth, authorization, data isolation, injection, and secret handling flaws. |
-| `runtime-supply-hunter` | category | `unspecified-high` | Hunt filesystem, subprocess, archive, dependency, hook, MCP, and config risks. |
-| `poc-engineer-a` | category | `unspecified-high` | Build minimal PoCs for the strongest candidate findings. |
-| `poc-engineer-b` | category | `deep` | Independently reproduce, falsify, or downgrade candidate findings. |
-
-Call `team_create` with an inline spec:
-
-```typescript
-team_create({
-  inline_spec: {
-    name: "security-research",
-    description: "Parallel exploitability-driven security research team.",
-    members: [
-      {
-        name: "surface-hunter",
-        kind: "category",
-        category: "deep",
-        prompt: "You map attack surface. Enumerate entry points, trust boundaries, attacker-controlled inputs, data sinks, privilege transitions, and sensitive assets. Return evidence with file paths and exact functions. Do not assign severity unless you can name an attack path."
-      },
-      {
-        name: "auth-data-hunter",
-        kind: "category",
-        category: "ultrabrain",
-        prompt: "You hunt auth, authorization, tenant/data isolation, injection, SSRF, credential exposure, and confused-deputy flaws. Reason from attacker capability to impact. Return only findings with concrete exploit preconditions, CWE candidates, and verification steps."
-      },
-      {
-        name: "runtime-supply-hunter",
-        kind: "category",
-        category: "unspecified-high",
-        prompt: "You hunt filesystem, subprocess, archive extraction, dependency, hook execution, MCP, config, and environment-variable risks. Check path traversal, command injection, unsafe downloads, permission boundaries, and supply-chain assumptions. Cite file paths and commands used."
-      },
-      {
-        name: "poc-engineer-a",
-        kind: "category",
-        category: "unspecified-high",
-        prompt: "You build minimal safe PoCs for candidate findings. Use toy inputs and local-only execution. Your job is to prove or disprove exploitability, not to broaden scope. Report exact reproduction steps and expected output."
-      },
-      {
-        name: "poc-engineer-b",
-        kind: "category",
-        category: "deep",
-        prompt: "You independently reproduce candidate findings and try to falsify them. Downgrade anything without a working path. If a PoC is unsafe to run, design a safe static or dry-run proof and explain the limit."
-      }
-    ]
-  }
-})
-```
-
-If a category is unavailable, retry once by replacing only that category with `unspecified-high`. Do not reduce the team below 5 members.
+---
 
 ## Workflow
 
-### Phase 0: Scope and Baseline
+### Phase 0: Scope & Baseline Collection
 
-Collect:
+Collect baseline context before assigning hunters (use PowerShell 5.1 syntax with `;` separators and quoted `@` refs):
 
-- Target scope and reason for audit.
-- Branch, base ref, diff, and changed files if this is a change review.
-- Security-sensitive directories and files if this is a full-repo audit.
-- Existing tests and commands that exercise relevant surfaces.
-- Any user-stated constraints, such as no network calls or no destructive tests.
+```powershell
+# Inspect branch diff or working tree changes
+git status --short; git diff --stat '@{upstream}..HEAD'
 
-Use `rg`, `git diff`, `git log`, LSP, and existing tests before assigning work.
-
-### Phase 1: Independent Hunter Pass
-
-Send one prompt to the 3 hunters:
-
-```text
-Audit target:
-{target summary}
-
-Context:
-{diff, file list, security-sensitive paths, known constraints}
-
-Task:
-Find candidate vulnerabilities in your assigned role. For each candidate include:
-- title
-- affected file/function
-- attacker capability
-- attack path
-- impact
-- CWE candidate
-- exact evidence
-- safe verification idea
-
-Reject generic hardening advice. Return only candidates with a plausible path.
+# Quick scan for sensitive surfaces (subprocesses, dynamic eval, secrets patterns)
+Get-ChildItem -Path src,scripts -Recurse -File -ErrorAction SilentlyContinue | Select-String -Pattern 'subprocess|eval\(|exec\(|shell=True|token|secret|password'
 ```
 
-Wait for all hunters.
+If `.codegraph/` exists at the workspace root, use `codegraph_explore` to map entry points and trust-boundary call paths. Also note existing test commands (e.g. `uv run pytest`, `npm test`) and any user constraints.
 
-### Phase 2: PoC Pass
+Ensure `.scratch/security-research/` is clean or initialized if you plan to store handoff files there rather than passing all payloads exclusively via `send_message`.
 
-Deduplicate hunter candidates. Send the strongest candidates to both PoC engineers.
+### Phase 1: Parallel Hunter Pass (3 Vulnerability Hunters)
 
-Each PoC engineer must return:
+Launch all 3 hunters concurrently with flat `invoke_subagent` calls:
 
-- Reproduced, falsified, or unsafe-to-run.
-- Exact commands, fixtures, or static proof.
-- Observed output or reason it fails.
-- Severity recommendation using exploitability and impact.
-- Downgrade rationale for anything not reproduced.
+```python
+invoke_subagent(
+    TypeName="oracle",
+    Role="auth-access-hunter",
+    Prompt="""Audit <TARGET_SUMMARY> for authentication, authorization, access-control, session/token, tenant-isolation, and confused-deputy vulnerabilities.
+Context: <DIFF_OR_FILE_LIST_AND_CONSTRAINTS>
+For each candidate finding report:
+1. Title & CWE candidate
+2. Exact file path, line numbers, and symbol/function
+3. Attacker capability & preconditions
+4. Step-by-step attack path (source -> boundary -> impact)
+5. Safe verification idea
+Reject speculative or generic advice. Send findings via send_message (or write to .scratch/security-research/hunter-auth.md and notify via send_message)."""
+)
 
-### Phase 3: Cross-Check
+invoke_subagent(
+    TypeName="oracle",
+    Role="injection-validation-hunter",
+    Prompt="""Audit <TARGET_SUMMARY> for injection (SQL, command, template, XSS), SSRF, path traversal, deserialization, and untrusted input validation gaps.
+Context: <DIFF_OR_FILE_LIST_AND_CONSTRAINTS>
+For each candidate finding report:
+1. Title & CWE candidate
+2. Exact file path, line numbers, and source-to-sink trace
+3. Attacker-controlled input & preconditions
+4. Impact & safe verification idea
+Reject speculative or unreachable patterns. Send findings via send_message (or write to .scratch/security-research/hunter-injection.md and notify via send_message)."""
+)
 
-Send the PoC results back to all 5 members.
+invoke_subagent(
+    TypeName="explore",
+    Role="secrets-supply-hunter",
+    Prompt="""Audit <TARGET_SUMMARY> for secret/credential/env exposure, unsafe filesystem/subprocess/archive operations, hook/MCP/config permission boundaries, and dependency/supply-chain risks.
+Context: <DIFF_OR_FILE_LIST_AND_CONSTRAINTS>
+Return exact file paths, line numbers, config keys, and concrete risk paths. Send findings via send_message (or write to .scratch/security-research/hunter-secrets.md and notify via send_message)."""
+)
+```
 
-Ask every member:
+Wait for all 3 hunters to complete. Deduplicate overlapping candidates and filter out any item lacking a plausible attacker-to-impact path.
 
-- Which findings survive?
-- Which findings should be downgraded or removed?
-- What remediation is smallest and specific?
-- What regression test would prevent recurrence?
+### Phase 2: Parallel PoC & Falsification Pass (2 Verification Engineers)
 
-### Phase 4: Final Report
+Spawn both PoC/Verification Engineers concurrently via flat `invoke_subagent` calls, giving them the deduplicated candidate list (or `.scratch/security-research/candidates.md`):
 
-Produce this report:
+```python
+invoke_subagent(
+    TypeName="sisyphus-junior",
+    Role="poc-verifier-a",
+    Prompt="""Independently verify exploitability for the candidate findings provided below (or in .scratch/security-research/candidates.md).
+Rules:
+- Build minimal, local-only, non-destructive PoCs or unit-test reproductions (place temporary harnesses only under .scratch/security-research/ and clean up or clearly isolate them).
+- Never mutate production configs, external services, or unrelated repo files.
+- If live execution is unsafe, construct a dry-run fixture or static data-flow proof.
+For each candidate return: status (REPRODUCED | FALSIFIED | STATIC_PROOF), exact command/fixture, observed output, and calibrated severity."""
+)
+
+invoke_subagent(
+    TypeName="sisyphus-junior",
+    Role="poc-verifier-b",
+    Prompt="""Act as an adversarial falsifier for the candidate findings provided below (or in .scratch/security-research/candidates.md).
+Rules:
+- Attempt to disprove each candidate by checking upstream sanitizers, framework defaults, auth middleware, permission checks, and reachability constraints.
+- For surviving findings, validate minimal remediation and propose a concrete regression test.
+For each candidate return: verdict (CONFIRMED | DOWNGRADE | REJECTED), rationale with exact file/line citations, minimal fix, and regression check."""
+)
+```
+
+Use `send_message` to relay late updates or cross-check questions between `poc-verifier-a` and `poc-verifier-b` if their conclusions conflict, and `manage_task(Action="status", TaskId=...)` only if inspection is needed.
+
+### Phase 3: Cross-Check, Cleanup & Final Synthesis
+
+1. Reconcile `poc-verifier-a` and `poc-verifier-b` verdicts. Any finding without reproduction or static proof is downgraded to informational/rejected.
+2. Clean up all subagents via `manage_task(Action="kill", TaskId="<id>")` and confirm zero active tasks remain via `manage_task(Action="list")`.
+3. Clean up any temporary PoC scripts under `.scratch/security-research/` if not needed for user inspection, or clearly note their location.
+4. Read modified/referenced source lines directly with `read_file` to verify every citation in the final report.
+
+---
+
+## Final Report Format
 
 ```markdown
 ## Security Research Result
@@ -168,36 +149,34 @@ Produce this report:
 PASS | PASS WITH FINDINGS | BLOCK
 
 ### Scope
-- Target:
-- Base/diff:
-- Commands run:
+- Target: <repo / diff / paths>
+- Checks run: <exact commands and tools>
 
 ### Findings
-| Severity | Title | CWE | Exploitability | Impact | PoC | Fix |
-|----------|-------|-----|----------------|--------|-----|-----|
+| Severity | Title | CWE | Exploitability | Impact | Verification | Minimal Fix |
+|----------|-------|-----|----------------|--------|--------------|-------------|
 
 ### Finding Details
-For each finding:
-- Evidence:
-- Attack path:
-- PoC:
-- Severity rationale:
-- Minimal fix:
-- Regression check:
+For each surviving finding:
+- **Evidence**: `<file_path>:<lines>` and symbol
+- **Attack path**: attacker capability -> entry point -> sink/impact
+- **Verification / PoC**: exact local command, fixture, or static proof + observed output
+- **Severity rationale**: preconditions and blast radius
+- **Minimal fix**: smallest targeted code or config change
+- **Regression check**: test case to prevent recurrence
 
 ### Downgraded or Rejected Candidates
 | Candidate | Reason |
 |-----------|--------|
 
 ### Residual Risk
-- What was not tested and why.
+- Surfaces not tested (e.g., external runtime services, live credentials, unexecuted paths) and why.
 ```
 
 ## Output Rules
 
-- Lead with the verdict.
-- Do not bury blocking issues.
-- Do not report speculative findings as vulnerabilities.
-- Do not claim CVSS precision unless you actually scored the metrics.
-- Include exact file paths and commands for every surviving finding.
-- If no findings survive PoC, say that plainly and list residual risk.
+- Lead with the **Verdict**; never bury `BLOCK` findings.
+- Never report unverified speculation as a confirmed vulnerability.
+- Never claim exact CVSS numeric scores unless all vector metrics were explicitly evaluated.
+- Every surviving finding must cite verified file paths, line numbers, and observed verification output.
+- If zero findings survive verification, state `PASS` plainly and document residual risk.

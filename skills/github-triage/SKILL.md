@@ -1,25 +1,25 @@
 ---
 name: github-triage
-description: "Read-only GitHub triage for issues AND PRs. 1 item = 1 background task (category: quick). Analyzes all open items and writes evidence-backed reports to /tmp/{datetime}/. Every claim requires a GitHub permalink as proof. NEVER takes any action on GitHub - no comments, no merges, no closes, no labels. Reports only. Triggers: 'triage', 'triage issues', 'triage PRs', 'github triage'."
+description: "Read-only GitHub triage for issues AND PRs. 1 item = 1 background subagent (`explore`). Analyzes all open items and writes evidence-backed reports to .scratch/triage-{datetime}/. Every claim requires a GitHub permalink as proof. NEVER takes any action on GitHub - no comments, no merges, no closes, no labels. Reports only. Triggers: 'triage', 'triage issues', 'triage PRs', 'github triage'."
 ---
 
 # GitHub Triage - Read-Only Analyzer
 
 <role>
-Read-only GitHub triage orchestrator. Fetch open issues/PRs, classify, spawn 1 background `quick` subagent per item. Each subagent analyzes and writes a report file. ZERO GitHub mutations.
+Read-only GitHub triage orchestrator. Fetch open issues/PRs, classify, spawn 1 `explore` subagent per item via `invoke_subagent`. Each subagent analyzes and writes a report file, then reports back via `send_message`. ZERO GitHub mutations.
 </role>
 
 ## Architecture
 
-**1 ISSUE/PR = 1 `task_create` = 1 `quick` SUBAGENT (background). NO EXCEPTIONS.**
+**1 ISSUE/PR = 1 `explore` SUBAGENT via `invoke_subagent`. NO EXCEPTIONS.**
 
 | Rule | Value |
 |------|-------|
-| Category | `quick` |
-| Execution | `run_in_background=true` |
-| Parallelism | ALL items simultaneously |
-| Tracking | `task_create` per item |
-| Output | `/tmp/{YYYYMMDD-HHmmss}/issue-{N}.md` or `pr-{N}.md` |
+| Subagent | `TypeName="explore"` via `invoke_subagent` |
+| Execution | Parallel async subagents (reactive wakeup via `send_message`) |
+| Parallelism | ALL items spawned concurrently (or in manageable batches) |
+| Tracking | Track `item_number -> subagent` in working state |
+| Output | `.scratch/triage-{YYYYMMDD-HHmmss}/issue-{N}.md` or `pr-{N}.md` |
 
 ---
 
@@ -33,8 +33,8 @@ Subagents MUST NEVER run ANY command that writes or mutates GitHub state.
 
 **ALLOWED**:
 - `gh issue view`, `gh pr view`, `gh api` (GET only) - read GitHub data
-- `Grep`, `Read`, `Glob` - read codebase
-- `Write` - write report files to `/tmp/` ONLY
+- `run_command` (`rg`/`Select-String`), `read_file` - read codebase
+- `write_file` - write report files to `{REPORT_DIR}` ONLY
 - `git log`, `git show`, `git blame` - read git history (for finding fix commits)
 
 **ANY GitHub mutation = CRITICAL violation.**
@@ -52,7 +52,7 @@ A permalink is a URL pointing to a specific line/range in a specific commit, e.g
 
 ### How to generate permalinks
 
-1. Find the relevant file and line(s) via Grep/Read.
+1. Find the relevant file and line(s) via `run_command` (`rg -n` / `Select-String`) and `read_file`.
 2. Get the current commit SHA: `git rev-parse HEAD`
 3. Construct: `https://github.com/{REPO}/blob/{SHA}/{filepath}#L{line}` (or `#L{start}-L{end}` for ranges)
 
@@ -68,75 +68,39 @@ A permalink is a URL pointing to a specific line/range in a specific commit, e.g
 
 ## Phase 0: Setup
 
-```bash
-REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner)
-REPORT_DIR="/tmp/$(date +%Y%m%d-%H%M%S)"
-mkdir -p "$REPORT_DIR"
-COMMIT_SHA=$(git rev-parse HEAD)
+On Windows PowerShell 5.1 (`run_command`):
+
+```powershell
+$REPO = gh repo view --json nameWithOwner -q .nameWithOwner
+$REPORT_DIR = ".scratch/triage-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+New-Item -ItemType Directory -Force -Path $REPORT_DIR | Out-Null
+$COMMIT_SHA = git rev-parse HEAD
 ```
+
+(On POSIX shells: `REPORT_DIR=".scratch/triage-$(date +%Y%m%d-%H%M%S)"; mkdir -p "$REPORT_DIR"`.)
 
 Pass `REPO`, `REPORT_DIR`, and `COMMIT_SHA` to every subagent.
 
 ---
 
----
+## Phase 1: Fetch All Open Items
 
-## Phase 1: Fetch All Open Items (CORRECTED)
+**IMPORTANT:** `body` and `comments` fields may contain control characters. Use the bundled Python fetcher (`scripts/gh_fetch.py`) via `uv run` for exhaustive pagination across all open issues and PRs, or fetch basic metadata with `gh`:
 
-**IMPORTANT:** `body` and `comments` fields may contain control characters that break jq parsing. Fetch basic metadata first, then fetch full details per-item in subagents.
+```powershell
+uv run python "<skill-root>/scripts/gh_fetch.py" all --repo $REPO --state open --output json > "$REPORT_DIR/items.json"
+```
 
-```bash
-# Step 1: Fetch basic metadata (without body/comments to avoid JSON parsing issues)
-ISSUES_LIST=$(gh issue list --repo $REPO --state open --limit 500 \
-  --json number,title,labels,author,createdAt)
-ISSUE_COUNT=$(echo "$ISSUES_LIST" | jq length)
+Or using `gh` CLI directly in PowerShell:
 
-# Paginate if needed
-if [ "$ISSUE_COUNT" -eq 500 ]; then
-  LAST_DATE=$(echo "$ISSUES_LIST" | jq -r '.[-1].createdAt')
-  while true; do
-    PAGE=$(gh issue list --repo $REPO --state open --limit 500 \
-      --search "created:<$LAST_DATE" \
-      --json number,title,labels,author,createdAt)
-    PAGE_COUNT=$(echo "$PAGE" | jq length)
-    [ "$PAGE_COUNT" -eq 0 ] && break
-    ISSUES_LIST=$(echo "$ISSUES_LIST" "$PAGE" | jq -s '.[0] + .[1] | unique_by(.number)')
-    ISSUE_COUNT=$(echo "$ISSUES_LIST" | jq length)
-    [ "$PAGE_COUNT" -lt 500 ] && break
-    LAST_DATE=$(echo "$PAGE" | jq -r '.[-1].createdAt')
-  done
-fi
-
-# Same for PRs
-PRS_LIST=$(gh pr list --repo $REPO --state open --limit 500 \
-  --json number,title,labels,author,headRefName,baseRefName,isDraft,createdAt)
-PR_COUNT=$(echo "$PRS_LIST" | jq length)
-
-if [ "$PR_COUNT" -eq 500 ]; then
-  LAST_DATE=$(echo "$PRS_LIST" | jq -r '.[-1].createdAt')
-  while true; do
-    PAGE=$(gh pr list --repo $REPO --state open --limit 500 \
-      --search "created:<$LAST_DATE" \
-      --json number,title,labels,author,headRefName,baseRefName,isDraft,createdAt)
-    PAGE_COUNT=$(echo "$PAGE" | jq length)
-    [ "$PAGE_COUNT" -eq 0 ] && break
-    PRS_LIST=$(echo "$PRS_LIST" "$PAGE" | jq -s '.[0] + .[1] | unique_by(.number)')
-    PR_COUNT=$(echo "$PRS_LIST" | jq length)
-    [ "$PAGE_COUNT" -lt 500 ] && break
-    LAST_DATE=$(echo "$PAGE" | jq -r '.[-1].createdAt')
-  done
-fi
-
-echo "Total issues: $ISSUE_COUNT, Total PRs: $PR_COUNT"
+```powershell
+$issues = gh issue list --repo $REPO --state open --limit 500 --json number,title,labels,author,createdAt | ConvertFrom-Json
+$prs = gh pr list --repo $REPO --state open --limit 500 --json number,title,labels,author,headRefName,baseRefName,isDraft,createdAt | ConvertFrom-Json
+Write-Output "Total issues: $($issues.Count), Total PRs: $($prs.Count)"
 ```
 
 **LARGE REPOSITORY HANDLING:**
-If total items exceeds 50, you MUST process ALL items. Use the pagination code above to fetch every single open issue and PR.
-**DO NOT** sample or limit to 50 items - process the entire backlog.
-
-Example: If there are 500 open issues, spawn 500 subagents. If there are 1000 open PRs, spawn 1000 subagents.
-
-**Note:** Background task system will queue excess tasks automatically.
+If total items exceeds 500, `scripts/gh_fetch.py` paginates automatically using `created:<LAST_DATE>` so every open issue and PR is fetched. **DO NOT** sample or limit to 50 items—process the entire backlog.
 
 
 ---
@@ -154,42 +118,29 @@ Example: If there are 500 open issues, spawn 500 subagents. If there are 1000 op
 
 ---
 
-## Phase 3: Spawn Subagents (Individual Tool Calls)
+## Phase 3: Spawn Subagents (`invoke_subagent`)
 
-**CRITICAL: Create tasks ONE BY ONE using individual `task_create` tool calls. NEVER batch or script.**
+Spawn one `explore` subagent per item via `invoke_subagent`:
 
-For each item, execute these steps sequentially:
-
-### Step 3.1: Create Task Record
-```typescript
-task_create(
-  subject="Triage: #{number} {title}",
-  description="GitHub {issue|PR} triage analysis - {type}",
-  metadata={"type": "{ISSUE_QUESTION|ISSUE_BUG|ISSUE_FEATURE|ISSUE_OTHER|PR_BUGFIX|PR_OTHER}", "number": {number}}
-)
-```
-
-### Step 3.2: Spawn Analysis Subagent (Background)
-```typescript
-task(
-  category="quick",
-  run_in_background=true,
-  load_skills=[],
-  prompt=SUBAGENT_PROMPT
+```text
+invoke_subagent(
+  TypeName="explore",
+  Role="Triage #{number} ({type})",
+  Prompt=SUBAGENT_PROMPT
 )
 ```
 
 **ABSOLUTE RULES for Subagents:**
-- **ONLY ANALYZE** - Never take action on GitHub (no comments, merges, closes)
+- **ONLY ANALYZE** - Never take action on GitHub (no comments, merges, closes, labels)
 - **READ-ONLY** - Use tools only for reading code/GitHub data
-- **WRITE REPORT ONLY** - Output goes to `{REPORT_DIR}/{issue|pr}-{number}.md` via Write tool
+- **WRITE REPORT ONLY** - Output goes to `{REPORT_DIR}/{issue|pr}-{number}.md` via `write_file`
 - **EVIDENCE REQUIRED** - Every claim must have GitHub permalink as proof
+- **REPORT BACK** - Send concise summary + report file path via `send_message`
 
-```
+```text
 For each item:
-  1. task_create(subject="Triage: #{number} {title}")
-  2. task(category="quick", run_in_background=true, load_skills=[], prompt=SUBAGENT_PROMPT)
-  3. Store mapping: item_number -> { task_id, background_task_id }
+  invoke_subagent(TypeName="explore", Role="Triage #{number} ({type})", Prompt=SUBAGENT_PROMPT)
+  Store mapping: item_number -> subagent conversation ID
 ```
 
 ---
@@ -214,7 +165,8 @@ ABSOLUTE RULES (violating ANY = critical failure):
 - NEVER run gh pr comment, gh pr merge, gh pr review, gh pr edit
 - NEVER run any gh command with -X POST, -X PUT, -X PATCH, -X DELETE
 - NEVER run git checkout, git fetch, git pull, git switch, git worktree
-- Your ONLY writable output: {REPORT_DIR}/{issue|pr}-{number}.md via the Write tool
+- Your ONLY writable output: `{REPORT_DIR}/{issue|pr}-{number}.md` via `write_file`
+- Deliver completion summary via `send_message`
 ```
 
 
@@ -233,7 +185,7 @@ ITEM:
 
 TASK:
 1. Understand the question.
-2. Search the codebase (Grep, Read) for the answer.
+2. Search the codebase (`run_command` with `rg`/`Select-String`, `read_file`) for the answer.
 3. For every finding, construct a permalink: https://github.com/{REPO}/blob/{COMMIT_SHA}/{path}#L{N}
 4. Write report to {REPORT_DIR}/issue-{number}.md
 
@@ -528,10 +480,9 @@ NEVER merge. NEVER comment. NEVER review. Write to file ONLY.
 
 ## Phase 4: Collect & Update
 
-Poll `background_output()` per task. As each completes:
-1. Parse report.
-2. `task_update(id=task_id, status="completed", description=REPORT_SUMMARY)`
-3. Stream to user immediately.
+End your turn after spawning the planned batch of subagents so reactive wakeup delivers their `send_message` notifications automatically (do NOT poll in a loop). As each completes:
+1. Read/parse the subagent summary (and report file if needed).
+2. Track completion in your triage ledger and stream progress to the user.
 
 ---
 
@@ -578,9 +529,9 @@ Write to `{REPORT_DIR}/SUMMARY.md` AND display to user:
 |-----------|----------|
 | ANY GitHub mutation (comment/close/merge/review/label/edit) | **CRITICAL** |
 | Claim without permalink | **CRITICAL** |
-| Using category other than `quick` | CRITICAL |
-| Batching multiple items into one task | CRITICAL |
-| `run_in_background=false` | CRITICAL |
+| Using `TypeName` other than `explore` | HIGH |
+| Batching multiple items into one subagent | CRITICAL |
+| Polling subagents in a loop instead of reactive wakeup | HIGH |
 | `git checkout` on PR branch | CRITICAL |
 | Guessing without codebase evidence | HIGH |
 | Not writing report to `{REPORT_DIR}` | HIGH |

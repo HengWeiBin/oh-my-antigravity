@@ -100,7 +100,7 @@ High-yield combinations: official docs (`site:<docs domain>`), GitHub implementa
 | A roster smaller than the harness ceiling | Fill every member slot; split the broadest axis until the team is full |
 | One tier across the whole roster | Mixed tiers by design — cheap breadth, premium attack |
 | Silently re-routing a "quick"/"fast" instruction | Routing words are literal; journal requested -> spawned -> fallback per slot |
-| A worker or member that starts its own research swarm | Members research one axis and report; orchestration is yours alone |
+| A worker or member that starts its own research team | Members research one axis and report; orchestration is yours alone |
 | Expanding on an entity the first wave never disambiguated | Settle canonical identity and first-party source before any later spawn asserts it |
 | Batching findings into an end-of-run journal dump | Journal each return as it lands; the journal is what survives a compaction |
 | Ending the run because every worker finished | Reserve the final fifth of the run for synthesis and materials |

@@ -2,8 +2,8 @@ import json
 import os
 import sys
 
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '../../..')))
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '../..')))
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../../..")))
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
 from hooks.compaction_todo_preserver import get_compaction_todo_messages
 
 
@@ -46,7 +46,9 @@ def test_plan_with_unchecked_items(tmp_path):
     }
     messages = get_compaction_todo_messages(payload)
     assert len(messages) == 1
-    assert "🔄 COMPACTION TODO PRESERVER:" in messages[0]["systemMessage"]["systemMessage"]
+    assert (
+        "🔄 COMPACTION TODO PRESERVER:" in messages[0]["systemMessage"]["systemMessage"]
+    )
     assert "[my_plan.md]" in messages[0]["systemMessage"]["systemMessage"]
     assert "- [ ] task 1" in messages[0]["systemMessage"]["systemMessage"]
     assert "- [ ] task 3" in messages[0]["systemMessage"]["systemMessage"]
@@ -57,7 +59,9 @@ def test_plan_with_in_progress_items(tmp_path):
     plans_dir = tmp_path / ".omo" / "plans"
     plans_dir.mkdir(parents=True)
     plan_file = plans_dir / "wip_plan.md"
-    plan_file.write_text("- [~] task in progress\n* [~] star in progress\n", encoding="utf-8")
+    plan_file.write_text(
+        "- [~] task in progress\n* [~] star in progress\n", encoding="utf-8"
+    )
     _write_boulder(
         tmp_path,
         {
@@ -86,15 +90,25 @@ def test_plan_with_in_progress_items(tmp_path):
 def test_skip_review_files(tmp_path):
     plans_dir = tmp_path / ".omo" / "plans"
     plans_dir.mkdir(parents=True)
-    (plans_dir / "plan-review.md").write_text("- [ ] unchecked review item\n", encoding="utf-8")
-    (plans_dir / "code.review.md").write_text("- [ ] unchecked review item 2\n", encoding="utf-8")
+    (plans_dir / "plan-review.md").write_text(
+        "- [ ] unchecked review item\n", encoding="utf-8"
+    )
+    (plans_dir / "code.review.md").write_text(
+        "- [ ] unchecked review item 2\n", encoding="utf-8"
+    )
     _write_boulder(
         tmp_path,
         {
             "schema_version": 2,
             "works": {
-                "w1": {"active_plan": ".omo/plans/plan-review.md", "session_ids": ["c1"]},
-                "w2": {"active_plan": ".omo/plans/code.review.md", "session_ids": ["c1"]},
+                "w1": {
+                    "active_plan": ".omo/plans/plan-review.md",
+                    "session_ids": ["c1"],
+                },
+                "w2": {
+                    "active_plan": ".omo/plans/code.review.md",
+                    "session_ids": ["c1"],
+                },
             },
         },
     )

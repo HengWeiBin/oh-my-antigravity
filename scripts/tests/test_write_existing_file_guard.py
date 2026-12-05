@@ -51,8 +51,9 @@ def test_blocks_unread_overwrite_of_existing_non_empty_file(tmp_path: Path) -> N
 
     # Then: overwrite must be denied
     assert result.decision == "deny"
-    assert "STOP. Overwriting an existing non-empty file without inspecting it first is prohibited" in (
-        result.reason or ""
+    assert (
+        "STOP. Overwriting an existing non-empty file without inspecting it first is prohibited"
+        in (result.reason or "")
     )
     assert str(target_file) in (result.reason or "")
 
@@ -236,7 +237,9 @@ def test_allows_writes_to_exempted_paths_artifact_dir(tmp_path: Path) -> None:
     assert result.decision == "allow"
 
 
-def test_allows_overwrite_when_file_previously_viewed_via_view_file(tmp_path: Path) -> None:
+def test_allows_overwrite_when_file_previously_viewed_via_view_file(
+    tmp_path: Path,
+) -> None:
     # Given: an existing file and transcript with a prior view_file call
     target_file = tmp_path / "inspected_code.py"
     target_file.write_text("def run(): pass", encoding="utf-8")
@@ -285,7 +288,9 @@ def test_allows_overwrite_when_file_previously_viewed_via_view_file(tmp_path: Pa
     assert result.decision == "allow"
 
 
-def test_allows_overwrite_when_file_previously_written_in_session(tmp_path: Path) -> None:
+def test_allows_overwrite_when_file_previously_written_in_session(
+    tmp_path: Path,
+) -> None:
     # Given: an existing file created/modified earlier in this session
     target_file = tmp_path / "generated_code.py"
     target_file.write_text("def gen(): pass", encoding="utf-8")
@@ -410,8 +415,9 @@ def test_engine_run_denies_unread_overwrite_via_json(
     # Then: denied by write_existing_file_guard
     assert exit_code == 0
     assert result.get("decision") == "deny"
-    assert "STOP. Overwriting an existing non-empty file without inspecting it first" in result.get(
-        "reason", ""
+    assert (
+        "STOP. Overwriting an existing non-empty file without inspecting it first"
+        in result.get("reason", "")
     )
 
 
@@ -435,8 +441,9 @@ def test_blocks_unread_overwrite_with_write_file_and_path_arg(tmp_path: Path) ->
 
     result = hook.execute(ctx)
     assert result.decision == "deny"
-    assert "STOP. Overwriting an existing non-empty file without inspecting it first is prohibited" in (
-        result.reason or ""
+    assert (
+        "STOP. Overwriting an existing non-empty file without inspecting it first is prohibited"
+        in (result.reason or "")
     )
     assert "read_file" in (result.reason or "")
     assert "edit_file" in (result.reason or "")
@@ -500,4 +507,3 @@ def test_allows_write_file_when_inspected_via_read_file(tmp_path: Path) -> None:
 
     result = hook.execute(ctx)
     assert result.decision == "allow"
-

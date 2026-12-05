@@ -9,7 +9,9 @@
 #>
 
 [CmdletBinding()]
-param()
+param(
+    [switch]$SetupHooks
+)
 
 $ErrorActionPreference = "Stop"
 
@@ -62,11 +64,20 @@ function Resolve-TargetDir {
     return (Join-Path $UserHome ".gemini\config\plugins\oh-my-antigravity")
 }
 
+function Find-Command {
+    param([string]$Name)
+    try {
+        return Get-Command $Name -ErrorAction SilentlyContinue
+    } catch {
+        return $null
+    }
+}
+
 function Test-Prerequisites {
     Write-Info "Running pre-flight environment checks..."
 
     # Check Git
-    $gitCmd = Get-Command "git" -ErrorAction SilentlyContinue
+    $gitCmd = Find-Command "git"
     if (-not $gitCmd) {
         Write-ErrorMsg "git is required but was not found in PATH."
         Write-Host "  Please install Git for Windows before proceeding:" -ForegroundColor White
@@ -84,16 +95,20 @@ function Test-Prerequisites {
     $script:DetectedPython = ""
 
     # Check uv
-    $uvCmd = Get-Command "uv" -ErrorAction SilentlyContinue
+    $uvCmd = Find-Command "uv"
     if ($uvCmd) {
-        $uvVersion = (uv --version 2>&1).Trim()
-        $runtimeFound = $true
-        $runtimeDesc = $uvVersion
-        $script:DetectedPython = "uv run python"
+        try {
+            $uvVersion = (& uv --version 2>&1 | Out-String).Trim()
+            if ($LASTEXITCODE -eq 0 -and $uvVersion) {
+                $runtimeFound = $true
+                $runtimeDesc = $uvVersion
+                $script:DetectedPython = "uv run python"
+            }
+        } catch {}
     }
 
     # Check py launcher (py -3.13)
-    $pyCmd = Get-Command "py" -ErrorAction SilentlyContinue
+    $pyCmd = Find-Command "py"
     if ($pyCmd) {
         try {
             $pyOutput = & py -3.13 -c "import sys; print(f'{sys.version_info[0]}.{sys.version_info[1]}.{sys.version_info[2]}')" 2>$null
@@ -107,7 +122,7 @@ function Test-Prerequisites {
     }
 
     # Check python in PATH
-    $pythonCmd = Get-Command "python" -ErrorAction SilentlyContinue
+    $pythonCmd = Find-Command "python"
     if ($pythonCmd) {
         try {
             $isV313 = & python -c "import sys; sys.exit(0 if sys.version_info >= (3, 13) else 1)" 2>$null
@@ -122,7 +137,7 @@ function Test-Prerequisites {
     }
 
     # Check python3 in PATH
-    $python3Cmd = Get-Command "python3" -ErrorAction SilentlyContinue
+    $python3Cmd = Find-Command "python3"
     if ($python3Cmd -and -not $runtimeFound) {
         try {
             $isV313 = & python3 -c "import sys; sys.exit(0 if sys.version_info >= (3, 13) else 1)" 2>$null
@@ -215,14 +230,51 @@ function Install-OrUpdate {
     }
 }
 
-function Configure-Hooks {
-    param([string]$TargetDir)
+function Update-CommandPlaceholders {
+    param(
+        $Node,
+        [string]$PythonCmd,
+        [string]$PluginDir
+    )
 
-    Write-Info "Configuring hooks from template..."
+    if ($null -eq $Node) {
+        return
+    }
+
+    if ($Node -is [System.Collections.IEnumerable] -and -not ($Node -is [string]) -and -not ($Node -is [System.Management.Automation.PSCustomObject])) {
+        foreach ($item in $Node) {
+            Update-CommandPlaceholders -Node $item -PythonCmd $PythonCmd -PluginDir $PluginDir
+        }
+        return
+    }
+
+    if ($Node.PSObject -and $Node.PSObject.Properties) {
+        foreach ($prop in $Node.PSObject.Properties) {
+            if ($prop.Name -eq "command" -and ($prop.Value -is [string])) {
+                $prop.Value = $prop.Value.Replace("{{PYTHON}}", $PythonCmd).Replace("{{PLUGIN_DIR}}", $PluginDir)
+            } else {
+                Update-CommandPlaceholders -Node $prop.Value -PythonCmd $PythonCmd -PluginDir $PluginDir
+            }
+        }
+    }
+}
+
+function Configure-Hooks {
+    param(
+        [string]$TargetDir,
+        [switch]$SetupHooks
+    )
+
     $templatePath = Join-Path $TargetDir "hooks.template.json"
     $hooksPath = Join-Path $TargetDir "hooks.json"
     $setupScript = Join-Path $TargetDir "scripts\setup_hooks.py"
 
+    if (-not $SetupHooks -and (Test-Path $hooksPath)) {
+        Write-Info "Preserving existing portable hooks.json (pass -SetupHooks to regenerate for local Python)."
+        return
+    }
+
+    Write-Info "Configuring hooks from template..."
     $normTargetDir = $TargetDir.Replace("\", "/")
     $pyCmd = if ($script:DetectedPython) { $script:DetectedPython } else { "python" }
 
@@ -230,9 +282,9 @@ function Configure-Hooks {
     if (Test-Path $setupScript) {
         try {
             if ($pyCmd -eq "py -3.13") {
-                & py -3.13 "$setupScript" --python "python" --plugin-dir "$normTargetDir" | Out-Null
+                & py -3.13 "$setupScript" --python "$pyCmd" --plugin-dir "$normTargetDir" | Out-Null
             } elseif ($pyCmd.StartsWith("uv run")) {
-                & uv run python "$setupScript" --python "python" --plugin-dir "$normTargetDir" | Out-Null
+                & uv run python "$setupScript" --python "$pyCmd" --plugin-dir "$normTargetDir" | Out-Null
             } else {
                 & $pyCmd "$setupScript" --python "$pyCmd" --plugin-dir "$normTargetDir" | Out-Null
             }
@@ -246,9 +298,14 @@ function Configure-Hooks {
     }
 
     if (-not $configured -and (Test-Path $templatePath)) {
+        $fallbackPy = $pyCmd.Replace("\", "/")
+        if ($fallbackPy -match '\s' -and -not ($fallbackPy.StartsWith('"') -and $fallbackPy.EndsWith('"')) -and $fallbackPy -match '/' -and -not ($fallbackPy -match '\s-')) {
+            $fallbackPy = "`"$fallbackPy`""
+        }
         $templateContent = [System.IO.File]::ReadAllText($templatePath, [System.Text.Encoding]::UTF8)
-        $fallbackPy = if ($pyCmd -eq "py -3.13" -or $pyCmd.StartsWith("uv run")) { "python" } else { $pyCmd }
-        $rendered = $templateContent.Replace("{{PYTHON}}", $fallbackPy).Replace("{{PLUGIN_DIR}}", $normTargetDir)
+        $parsed = $templateContent | ConvertFrom-Json
+        Update-CommandPlaceholders -Node $parsed -PythonCmd $fallbackPy -PluginDir $normTargetDir
+        $rendered = ($parsed | ConvertTo-Json -Depth 10) + "`n"
         [System.IO.File]::WriteAllText($hooksPath, $rendered, [System.Text.UTF8Encoding]::new($false))
         Write-Success "Hooks configured via template fallback."
     }
@@ -285,7 +342,7 @@ function Show-Success {
     Write-Host "========================================================================" -ForegroundColor Green
     Write-Host ""
     Write-Host "  Install Location: $TargetDir" -ForegroundColor White
-    Write-Host "  Version:          0.7.0" -ForegroundColor White
+    Write-Host "  Version:          0.8.0" -ForegroundColor White
     Write-Host "  Status:           Ready for Google Antigravity 2.0" -ForegroundColor White
     Write-Host ""
 
@@ -303,13 +360,15 @@ function Show-Success {
 }
 
 function Main {
+    param([switch]$SetupHooks)
+
     Show-Banner
     $targetDir = Resolve-TargetDir
     Test-Prerequisites
     Install-OrUpdate -TargetDir $targetDir
-    Configure-Hooks -TargetDir $targetDir
+    Configure-Hooks -TargetDir $targetDir -SetupHooks:$SetupHooks
     Verify-Installation -TargetDir $targetDir
     Show-Success -TargetDir $targetDir
 }
 
-Main
+Main -SetupHooks:$SetupHooks

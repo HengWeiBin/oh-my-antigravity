@@ -7,25 +7,54 @@ import re
 from scripts.hooks.boulder import get_bound_active_plans
 from scripts.hooks.engine import BaseHook
 from scripts.hooks.models import HookContext, HookResult
+from scripts.hooks.utils import (
+    StopContinuationState,
+    extract_user_prompt,
+    has_stop_continuation_command,
+)
 
 TODO_UNCHECKED_RE = re.compile(r"^\s*[-*]\s*\[[\s~]\]")
 
 
-def get_todo_continuation_messages(payload: dict, conversation_id: str = "") -> list[dict]:
+def get_todo_continuation_messages(
+    payload: dict, conversation_id: str = ""
+) -> list[dict]:
     """
     Detects stalled/abandoned work by checking active plans bound via .omo/boulder.json for incomplete TODOs.
     On detection (invocationNum >= 3 and unchecked items exist), injects a continuation prompt.
     Returns list of {'systemMessage': {'systemMessage': str}} dicts.
     """
+    cid = (
+        conversation_id
+        or payload.get("conversationId")
+        or payload.get("conversation_id")
+        or ""
+    )
+    if not isinstance(cid, str):
+        cid = ""
+    artifact_dir = (
+        payload.get("artifactDirectoryPath")
+        or payload.get("artifact_directory_path")
+        or ""
+    )
+    if not isinstance(artifact_dir, str):
+        artifact_dir = ""
+
+    prompt = extract_user_prompt(payload)
+    if has_stop_continuation_command(prompt) or StopContinuationState.is_paused(
+        conversation_id=cid,
+        artifact_directory_path=artifact_dir or None,
+    ):
+        return []
+
     invocation_num = payload.get("invocationNum", 0)
     if not isinstance(invocation_num, int) or invocation_num < 3:
         return []
 
-    artifact_dir = payload.get("artifactDirectoryPath", "")
     if not artifact_dir:
         return []
 
-    plan_files = get_bound_active_plans(payload, conversation_id=conversation_id)
+    plan_files = get_bound_active_plans(payload, conversation_id=cid)
 
     unchecked_by_file = {}
     total_unchecked = 0
@@ -62,7 +91,10 @@ def get_todo_continuation_messages(payload: dict, conversation_id: str = "") -> 
         last_injection_invocation = -1
 
     # Check throttling
-    if last_injection_invocation != -1 and (invocation_num - last_injection_invocation) < 5:
+    if (
+        last_injection_invocation != -1
+        and (invocation_num - last_injection_invocation) < 5
+    ):
         return []
 
     # Inject message
@@ -76,9 +108,13 @@ def get_todo_continuation_messages(payload: dict, conversation_id: str = "") -> 
         msg_lines.extend(tasks)
         msg_lines.append("")
 
-    msg_lines.append("Please continue working on these tasks without asking for permission to proceed.")
+    msg_lines.append(
+        "Please continue working on these tasks without asking for permission to proceed."
+    )
     msg_lines.append("AUTO-CONTINUE: Do not ask the user 'should I continue?'")
-    msg_lines.append("Note: If the user explicitly refused, canceled, or denied an operation or permission, treat that refusal as final and do not retry the refused action.")
+    msg_lines.append(
+        "Note: If the user explicitly refused, canceled, or denied an operation or permission, treat that refusal as final and do not retry the refused action."
+    )
 
     message = "\n".join(msg_lines).strip()
 
@@ -112,5 +148,3 @@ class TodoContinuationEnforcerHook(BaseHook):
             context.raw_payload, conversation_id=context.conversation_id
         )
         return HookResult(injected_steps=messages)
-
-

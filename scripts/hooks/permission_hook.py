@@ -24,7 +24,14 @@ class PermissionHook(BaseHook):
             return HookResult(decision="allow")
 
         target_file = None
-        for key in ("TargetFile", "target_file", "Path", "path", "FilePath", "file_path"):
+        for key in (
+            "TargetFile",
+            "target_file",
+            "Path",
+            "path",
+            "FilePath",
+            "file_path",
+        ):
             val = context.tool_input.get(key)
             if val and isinstance(val, str):
                 target_file = val

@@ -96,9 +96,10 @@ If every package manager fails:
 # 2. Download and extract:
 VERSION=0.45.0
 TRIPLE=aarch64-apple-darwin
-curl -fsSL "https://github.com/ast-grep/ast-grep/releases/download/${VERSION}/app-${TRIPLE}.zip" -o /tmp/ast-grep.zip
-unzip /tmp/ast-grep.zip -d /tmp/ast-grep
-sudo mv /tmp/ast-grep/ast-grep /usr/local/bin/sg
+TMP_DIR=$(mktemp -d)
+curl -fsSL "https://github.com/ast-grep/ast-grep/releases/download/${VERSION}/app-${TRIPLE}.zip" -o "$TMP_DIR/ast-grep.zip"
+unzip "$TMP_DIR/ast-grep.zip" -d "$TMP_DIR/ast-grep"
+sudo mv "$TMP_DIR/ast-grep/ast-grep" /usr/local/bin/sg
 sudo chmod +x /usr/local/bin/sg
 
 # 3. Verify:

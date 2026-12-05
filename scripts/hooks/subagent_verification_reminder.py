@@ -4,9 +4,9 @@ from scripts.hooks.engine import BaseHook
 from scripts.hooks.models import HookContext, HookResult
 
 VERIFICATION_REMINDER_MSG = (
-    "**THE SUBAGENT HAS FINISHED. THEIR WORK IS EXTREMELY SUSPICIOUS. YOU MUST VERIFY WITH ACTUAL TOOL CALLS. NOT REASONING. TOOL CALLS.**\n\n"
-    "Subagents ROUTINELY produce broken, incomplete, wrong code and then claim it is done. "
-    "Assume EVERYTHING they produced is wrong until YOU prove otherwise with actual tool calls.\n\n"
+    "**SUBAGENT LAUNCHED ASYNCHRONOUSLY — WAIT FOR COMPLETION NOTIFICATION, THEN VERIFY WITH ACTUAL TOOL CALLS.**\n\n"
+    "Do NOT poll or assume completion yet; wait for the subagent's completion notification. "
+    "Once it finishes, assume EVERYTHING it produced is wrong until YOU prove otherwise with actual tool calls (not reasoning).\n\n"
     "4-Phase Protocol (every delegation, no exceptions):\n"
     "1. **READ CODE** - Read every changed file, trace logic, check scope.\n"
     "2. **RUN CHECKS** - Run build, tests, lint diagnostics using run_command.\n"

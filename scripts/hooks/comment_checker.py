@@ -14,7 +14,13 @@ def check_comment_preservation(
     Returns a warning string if significant comments were lost.
     Returns None if comment density looks OK.
     """
-    valid_tools = {"write_to_file", "replace_file_content", "multi_replace_file_content", "write_file", "edit_file"}
+    valid_tools = {
+        "write_to_file",
+        "replace_file_content",
+        "multi_replace_file_content",
+        "write_file",
+        "edit_file",
+    }
     if tool_name not in valid_tools:
         return None
 
@@ -35,9 +41,24 @@ def check_comment_preservation(
 
     content = ""
     if tool_name in ("write_to_file", "write_file"):
-        content = tool_input.get("CodeContent") or tool_input.get("Content") or tool_input.get("content") or ""
+        content = (
+            tool_input.get("CodeContent")
+            or tool_input.get("Content")
+            or tool_input.get("content")
+            or ""
+        )
     elif tool_name in ("replace_file_content", "edit_file"):
-        content = tool_input.get("ReplacementContent") or tool_input.get("Replacement") or ""
+        content = (
+            tool_input.get("ReplacementContent") or tool_input.get("Replacement") or ""
+        )
+        if not content:
+            edits = tool_input.get("Edits")
+            if isinstance(edits, list) and edits:
+                content = "\n".join(
+                    edit.get("Replacement") or edit.get("ReplacementContent") or ""
+                    for edit in edits
+                    if isinstance(edit, dict)
+                )
     elif tool_name == "multi_replace_file_content":
         chunks = tool_input.get("ReplacementChunks", [])
         content = "\n".join(chunk.get("ReplacementContent", "") for chunk in chunks)
@@ -58,7 +79,11 @@ def check_comment_preservation(
         if not stripped:
             continue
 
-        if stripped.startswith(("#", "//", "*", "/*")) or '"""' in stripped or "'''" in stripped:
+        if (
+            stripped.startswith(("#", "//", "*", "/*"))
+            or '"""' in stripped
+            or "'''" in stripped
+        ):
             comment_lines += 1
 
     if comment_lines == 0:
@@ -88,7 +113,9 @@ class CommentCheckerHook(BaseHook):
             "edit_file",
         }:
             return HookResult()
-        warning = check_comment_preservation(context.tool_name, context.tool_input, None)
+        warning = check_comment_preservation(
+            context.tool_name, context.tool_input, None
+        )
         if warning:
             return HookResult(additional_context=warning)
         return HookResult()

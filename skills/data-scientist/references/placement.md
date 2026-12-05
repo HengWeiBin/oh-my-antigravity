@@ -43,7 +43,7 @@ so the resident table is the working set, not the raw file.
 
   ```sql
   SET memory_limit = '4GB';
-  SET temp_directory = '/tmp/duckdb_spill';
+  SET temp_directory = '.scratch/duckdb_spill';  -- or a temp dir from $env:TEMP / $TMPDIR
   ```
 
   Aggregations, sorts, and window functions run out-of-core: slower, but bounded.

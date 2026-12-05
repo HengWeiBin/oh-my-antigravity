@@ -6,6 +6,7 @@
 set -eu
 
 REPO_URL="https://github.com/HengWeiBin/oh-my-antigravity.git"
+SETUP_HOOKS=0
 
 # Setup terminal color codes if output is a TTY
 if [ -t 1 ]; then
@@ -195,10 +196,72 @@ install_or_update() {
   fi
 }
 
+parse_args() {
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --setup-hooks)
+        SETUP_HOOKS=1
+        ;;
+      -h|--help)
+        printf "Usage: %s [--setup-hooks]\n" "$0"
+        exit 0
+        ;;
+      *)
+        log_error "Unknown option: $1"
+        printf "Usage: %s [--setup-hooks]\n" "$0" >&2
+        exit 1
+        ;;
+    esac
+    shift
+  done
+}
+
 # ------------------------------------------------------------------------------
 # 4. Lifecycle Hooks Configuration from Template
 # ------------------------------------------------------------------------------
+render_template_fallback() {
+  template_file="$1"
+  output_file="$2"
+  py_val="$3"
+  dir_val="$4"
+
+  OMA_PY="$py_val" OMA_DIR="$dir_val" awk '
+  function esc_json(s,    out, i, c) {
+    out = ""
+    for (i = 1; i <= length(s); i++) {
+      c = substr(s, i, 1)
+      if (c == "\\") out = out "\\\\"
+      else if (c == "\"") out = out "\\\""
+      else out = out c
+    }
+    return out
+  }
+  function sub_all(str, pat, rep,    idx, res) {
+    res = ""
+    while ((idx = index(str, pat)) > 0) {
+      res = res substr(str, 1, idx - 1) rep
+      str = substr(str, idx + length(pat))
+    }
+    return res str
+  }
+  BEGIN {
+    py = esc_json(ENVIRON["OMA_PY"])
+    dir = esc_json(ENVIRON["OMA_DIR"])
+  }
+  {
+    line = $0
+    line = sub_all(line, "{{PYTHON}}", py)
+    line = sub_all(line, "{{PLUGIN_DIR}}", dir)
+    print line
+  }' "$template_file" > "$output_file"
+}
+
 configure_hooks() {
+  if [ "$SETUP_HOOKS" -eq 0 ] && [ -f "$TARGET_DIR/hooks.json" ]; then
+    log_info "Preserving existing portable hooks.json (pass --setup-hooks to regenerate for local Python)."
+    return 0
+  fi
+
   log_info "Configuring hooks from template..."
   configured=0
 
@@ -212,7 +275,7 @@ configure_hooks() {
   fi
 
   if [ "$configured" -eq 0 ] && [ -f "$TARGET_DIR/hooks.template.json" ]; then
-    sed -e "s|{{PYTHON}}|$py_exec|g" -e "s|{{PLUGIN_DIR}}|$TARGET_DIR|g" "$TARGET_DIR/hooks.template.json" > "$TARGET_DIR/hooks.json"
+    render_template_fallback "$TARGET_DIR/hooks.template.json" "$TARGET_DIR/hooks.json" "$py_exec" "$TARGET_DIR"
     log_success "Hooks configured via template fallback."
   fi
 }
@@ -252,7 +315,7 @@ print_success() {
   printf "${GREEN}══════════════════════════════════════════════════════════════════════${RESET}\n\n"
 
   printf "  ${BOLD}Install Location:${RESET} %s\n" "$TARGET_DIR"
-  printf "  ${BOLD}Version:${RESET}          0.7.0\n"
+  printf "  ${BOLD}Version:${RESET}          0.8.0\n"
   printf "  ${BOLD}Status:${RESET}           Ready for Google Antigravity 2.0\n\n"
 
   printf "${BOLD}Next Steps:${RESET}\n"
@@ -267,6 +330,7 @@ print_success() {
 }
 
 main() {
+  parse_args "$@"
   print_banner
   resolve_target_dir
   check_prerequisites

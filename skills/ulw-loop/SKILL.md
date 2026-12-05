@@ -25,14 +25,14 @@ This skill is intentionally compact. The full workflow lives in `references/full
 - If `omo ulw-loop create-goals` says the existing aggregate is already complete, start unrelated new work with a fresh `--session-id <new-id>` instead of steering or forcing the completed default state. Use `--force` only to intentionally overwrite completed evidence.
 - Every success criterion needs observable evidence from a real surface: a channel (terminal/TUI via the xterm.js web terminal, HTTP, browser, computer-use) or, for CLI- or data-shaped criteria, an auxiliary surface (CLI stdout, DB diff, parsed config dump).
 - Evidence is bound to its capture commit; a later fix, rebase, or merge makes it stale — re-run at the current HEAD and re-record, never relabel or regenerate. Record only after cleanup receipts exist.
-- Delegate code edits, test writes, fixes, and QA execution to right-sized Codex subagents when the workflow requires it.
-- Every `spawn_agent` message starts with `TASK:`, then names `DELIVERABLE`, `SCOPE`, and `VERIFY`; put role and specialty instructions inside `message`; use `fork_turns: "none"` (v1: `fork_context: false`) unless full history is truly required.
-- Plan and reviewer agents may run for a long time; spawn them in the background and keep doing independent root work. Between `wait_agent` calls, back off — double the timeout up to ~5 minutes — instead of spinning short cycles.
-- For work likely to exceed one wait cycle, require the child to send `WORKING: <task> - <current phase>` before long reading, testing, or review passes, and `BLOCKED: <reason>` only when it cannot progress.
-- Track spawned agent names locally. Use `wait_agent` for mailbox signals, not proof of completion. A timeout only means no new mailbox update arrived. Treat a running child as alive.
+- Delegate code edits, test writes, fixes, and QA execution to right-sized Antigravity subagents (`invoke_subagent`) when the workflow requires it.
+- Every `invoke_subagent` `Prompt` starts with `TASK:`, then names `DELIVERABLE`, `SCOPE`, and `VERIFY`; put role, specialty instructions, and any required skill names directly inside `Prompt`.
+- Plan (`prometheus`) and reviewer (`momus`) agents may run for a long time; spawn them via `invoke_subagent` and keep doing independent root work, then yield your turn so Antigravity delivers replies automatically via `send_message` (do not poll).
+- For work likely to exceed one turn, require the child to send `WORKING: <task> - <current phase>` via `send_message` before long reading, testing, or review passes, and `BLOCKED: <reason>` only when it cannot progress.
+- Track spawned subagent IDs locally. Plain output outside `send_message` is never delivered to the caller; reactive wakeup signals progress automatically.
 - While children run, surface the active subagent count, agent names, and latest `WORKING:` phase.
-- Fallback only when the child is completed without the deliverable, ack-only after `followup_task`, explicitly `BLOCKED:`, or no longer running. Then record inconclusive and respawn a smaller `fork_turns: "none"` task with the missing deliverable.
-- Use `git-master` for git-tracked edits: inspect recent and touched-path commit history, then commit each verified work unit atomically in the repository's observed language, scope, and message style with only that unit's files staged.
+- Fallback only when the child completes without the deliverable, sends ack-only after a follow-up `send_message`, explicitly sends `BLOCKED:`, or is no longer running. Then record inconclusive, terminate via `manage_subagents` / `manage_task`, and respawn a smaller scoped `invoke_subagent` task with the missing deliverable.
+- Use the `git` skill for git-tracked edits: inspect recent and touched-path commit history, then commit each verified work unit atomically in the repository's observed language, scope, and message style with only that unit's files staged.
 - **Refusal is Final**: User refusals (NO, STOP, CANCEL, DENY) and tool/permission blocks are terminal boundaries for that operation. Never attempt workarounds via alternative tools, shell commands, or subagents; acknowledge immediately and report.
 
 ## Team mode: decide it, do not default to it
@@ -58,9 +58,9 @@ In Google Antigravity, we coordinate subagents using the native `invoke_subagent
 
 | Intent | Antigravity tool to use |
 | --- | --- |
-| Spawn a worker | `invoke_subagent({ TypeName: "self", Role: "<role>", Prompt: "TASK: ..." })` |
-| Re-task or communicate | `send_message({ Recipient: "<conversation-id>", Message: "..." })` |
-| Wait for updates | Not needed. Stop calling tools to yield execution; the system notifies you automatically. |
-| List or terminate | `manage_subagents({ Action: "list" })` or `Action: "kill"` |
+| Spawn a worker | `invoke_subagent(TypeName="sisyphus-junior", Role="<role>", Workspace="inherit", Prompt="TASK: ...")` |
+| Re-task or communicate | `send_message(Recipient="<conversation-id>", Message="...")` |
+| Wait for updates | Not needed. Stop calling tools to yield execution; the system notifies you automatically via `send_message`. |
+| List or terminate | `manage_subagents` or `manage_task(Action="list" | "status" | "kill")` |
 
-When translating `load_skills=[...]`, specify the requested skill names in the spawned agent's `Prompt`.
+When a task needs specialized skills (e.g. `review-work`, `visual-qa`, `git`), name those skills explicitly in the spawned agent's `Prompt` (or reference their `skills/<name>/SKILL.md` path).

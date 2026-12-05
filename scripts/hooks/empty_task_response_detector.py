@@ -12,7 +12,9 @@ WARNING_MSG = (
 )
 
 
-def check_empty_task_response(tool_name: str, tool_response: dict | str | None) -> str | None:
+def check_empty_task_response(
+    tool_name: str, tool_response: dict | str | None
+) -> str | None:
     """
     Analyzes the response from invoke_subagent.
     Returns a warning string if response is empty/near-empty (< 50 meaningful chars).

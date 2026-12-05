@@ -98,7 +98,7 @@ A pass is complete only when all applicable gates are green. Skip gates that are
 |---|---|---|
 | Regression tests | project's test runner | all green |
 | Lint | project's linter | zero errors (warnings OK if pre-existing) |
-| Typecheck | `lsp_diagnostics` on changed files + project type-checker | zero new errors |
+| Typecheck | project type-checker (`tsc`, `basedpyright`, or configured LSP) | zero new errors |
 | Unit/integration tests | project's test runner | all green (pre-existing failures noted, not introduced) |
 | Static/security scan | project's scanner | zero new findings, or `N/A` if not configured |
 
@@ -117,6 +117,8 @@ If file paths were passed as arguments, that is the scope. Otherwise:
 ```bash
 git diff $(git merge-base main HEAD)..HEAD --name-only
 ```
+
+In Windows PowerShell: `$mb = git merge-base main HEAD; git diff "$mb..HEAD" --name-only`.
 
 Filter out: deleted files, binary files, generated/vendored files (`node_modules/`, `dist/`, `target/`, lockfiles). List the final scope.
 
@@ -165,56 +167,37 @@ File: src/bar.py
 
 Order rule (safest → riskiest): comments → dead code → defensive → duplication → complexity → abstraction/boundary → performance → tests (`F` rows; `D`/`C` wait for Phase 4b) → oversized-modules. This minimizes blast radius of any one change.
 
-### Phase 4: Parallel slop removal via `deep-low` agents in batches of 5
+### Phase 4: Parallel slop removal via `sisyphus-junior` workers in batches of 5
 
-Files are processed by `deep-low` category agents with the `$omo:remove-ai-slops` skill loaded, **batched 5 at a time in parallel**. The executable skill name is `remove-ai-slops`. The `deep-low` category gives the agent enough thoroughness to correctly evaluate the 10 categories and respect the KEEP rules without slipping into surface fixes; the 5-wide batch is the sweet spot — more than 5 creates result-merging noise and context contention, fewer wastes parallelism.
+Process files with `sisyphus-junior` subagents (`/remove-ai-slops` in `Prompt`), **batched 5 at a time in parallel**.
 
-**Batching protocol** (strict):
+**Batching protocol**: slice scope into chunks of ≤5 files; launch one `invoke_subagent` per file in one turn; end turn for reactive wakeup (`send_message`); repeat for the next chunk. Never launch >5 at once or run a batch serially.
 
-1. Slice the in-scope file list into chunks of up to 5 files.
-2. For each chunk, launch all `task` calls **in a single message**, every one with `run_in_background=true`.
-3. End your turn. Wait for the system to send `<system-reminder>` notifications as each task finishes.
-4. Once all 5 in the batch complete, collect each result via `background_output(task_id=...)`.
-5. Launch the next batch of 5. Repeat until every file is processed.
-6. If total files ≤ 5, launch all in one batch.
+**Per-file invocation**:
 
-**Never** launch all files at once when there are more than 5; **never** launch them serially when more than one remains in the current batch.
+```text
+invoke_subagent(
+  TypeName="sisyphus-junior",
+  Role="Slop Removal Worker ({filename})",
+  Prompt="""
+/remove-ai-slops
 
-**Per-file invocation** (one of the 5 in a batch):
-
-```
-task(
-  category="deep-low",
-  load_skills=["remove-ai-slops"],
-  run_in_background=true,
-  description="Slop removal: {filename}",
-  prompt="""
 Remove AI slops from: {file_path}
 
-First run the deletion ladder from Phase 3 on this file (delete entirely / reuse existing repo code / platform-stdlib-native / simplify in place); only code that must exist proceeds to smell removal.
-
-Then evaluate EVERY category defined in this skill's "Categories (what counts as slop)" section, applying that section's KEEP and REFACTOR rules verbatim — the Categories section you have loaded is canonical, do not work from a restated subset. For a test file, do NOT cut yet: mark every declaration R/F/C/D against `programming/references/testing/junk-classes.md` and return one ledger row per D/C/F (`| test | mark | keeper or reason | proposed proof |`), where the proposed proof names the class's proof kind and, for a mutation, the owner file, the exact find/replace, and the keeper to run. This worker applies `F` rows in the test file it owns and reports them in the ledger as applied; `D`/`C` rows are returned uncut; it never mutates any file to prove a test - the orchestrator runs the proofs in Phase 4b.
-
-Apply changes in this order (safest → riskiest): comments → dead code → defensive → duplication → complexity → abstraction/boundary → performance → tests (`F` rows; `D`/`C` wait for Phase 4b) → oversized-modules.
-
-Hard constraints:
-- Behavior MUST be preserved. When equivalence is not obvious, SKIP.
-- Do NOT change public API signatures.
-- Do NOT remove type hints.
-- Do NOT introduce new abstractions or dependencies.
-- Diff stays minimal and scoped to slop removal.
-
-Report changes grouped by category. For each change, give before/after, why-slop, why-safe.
-For each skipped issue, give reason. For a test file, end with the ledger rows.
+1. Run the Phase 3 deletion ladder (delete / reuse / stdlib-native / simplify in place); only surviving code gets smell removal.
+2. Evaluate all 10 Categories verbatim with KEEP/REFACTOR rules. For test files, mark every declaration R/F/C/D against `programming/references/testing/junk-classes.md`: apply `F` rows directly, leave `D`/`C` uncut, and return ledger rows (`| test | mark | keeper or reason | proposed proof |` with owner file, find/replace, and keeper for mutations).
+3. Order: comments -> dead code -> defensive -> duplication -> complexity -> abstraction/boundary -> performance -> tests (`F` rows; `D`/`C` wait for Phase 4b) -> oversized-modules.
+4. Constraints: preserve behavior (SKIP if unsure), keep public API signatures and type hints, no new abstractions/deps, minimal diff.
+Report changes grouped by category (before/after, why-slop, why-safe), skipped items, and test ledger rows via `send_message`.
 """
 )
 ```
 
 ### Phase 4b: Prove the test cuts, serially, then cut
 
-After the last batch finishes and no worker is running, the orchestrator takes the collected ledger rows. For each row whose proof is a mutation, run the `programming` skill's `bun run <programming skill dir>/scripts/typescript/mutation-proof.ts --file <owner> --find <text> --replace <text> --test 'candidate=<argv>' --test 'keeper=<argv>'` (add `--json` for the ledger; each `--test` value is split on spaces with no quoting, so a filter that contains a space needs a wrapper script or a file-path target instead): it applies the find/replace to the production owner, runs the candidate and the keeper on the unmodified test tree, records both verdicts, and restores the owner byte for byte (sha256-checked) before the next row. One mutation at a time, never while another worker or test run is live, and never two on the same file; a mutation touches a file outside the diff only transiently and is never committed. Rows proven per the table become the cuts; a D or C whose proof fails or was not run is an R. Non-mutation proofs (prose pin, change certificate, seam keeper, copied inventory, capability restatement, near-duplicate cases) are checked here too, from the row's evidence.
+Run mutations serially after all batch workers finish: `bun run <programming skill dir>/scripts/typescript/mutation-proof.ts --file <owner> --find <text> --replace <text> --test 'candidate=<argv>' --test 'keeper=<argv>'` (add `--json`; restores owner sha256-checked after each run). Proven rows become cuts; failed/unrun `D`/`C` rows become `R`. Verify non-mutation proofs (prose pin, change certificate, seam keeper, copied inventory, capability restatement, near-duplicate cases) from row evidence.
 
-**Batch failure handling**: a `multi_agent_v1.wait_agent` timeout only means no new mailbox update arrived, not that a `deep-low` agent failed. For long passes, require each child to send `WORKING: <file> - <current phase>` and `BLOCKED: <reason>` only when it cannot progress. Treat a running child as alive. Mark a file for retry only when the child is completed without the deliverable, ack-only after followup, explicitly `BLOCKED:`, or no longer running. Do NOT block the remaining 4 in that batch; collect successful results and retry the failed file once later. If retry also fails, escalate that file under "Issues Found & Fixed" in the final report.
+**Batch failure handling**: treat running children as alive (inspect with `manage_task` if needed; require `WORKING:`/`BLOCKED:` updates). Retry only completed-without-deliverable, `BLOCKED:`, or crashed workers once after collecting the rest of the batch.
 
 ### Phase 5: Verify with quality gates + critical review
 
@@ -246,8 +229,8 @@ If any gate fails or any checklist item flips:
 
 1. Identify the specific change that caused the failure.
 2. Explain why it broke things.
-3. `git checkout` the affected file (or use `git diff` + targeted `edit` to revert just the problematic hunk).
-4. If genuine slop remains after revert, edit the file directly yourself — in parallel per file via multiple `edit` calls — applying only the changes you can prove are safe.
+3. `git checkout` the affected file (or use `git diff` + targeted `edit_file` to revert just the problematic hunk).
+4. If genuine slop remains after revert, edit the file directly yourself — in parallel per file via multiple `edit_file` calls — applying only the changes you can prove are safe.
 5. Re-run the failing gate and re-walk the checklist for the affected file.
 6. Repeat until all gates green AND checklist clean.
 
@@ -257,68 +240,13 @@ If you fail three times on the same file, STOP and escalate to the user with: th
 
 ## Output Format
 
-```text
-AI SLOP REMOVAL REPORT
-======================
-
-Scope: [branch diff vs merge-base main / explicit file list]
-Files: [N files]
-  - path/to/file1.ts
-  - path/to/file2.py
-
-Behavior Lock:
-  - Existing coverage: [N files already covered]
-  - Tests added: [M gate-passing tests at path/to/test_X.py, each naming its contract]
-  - Baseline status: GREEN apart from the baseline-red list (recorded as bugs, excluded from proofs, not deleted): [none] OR [list]
-
-Cleanup Plan:
-  - path/to/file1.ts: [ladder: 1 delete (native) + simplify-in-place] → [dead code → complexity → performance]
-  - path/to/file2.py: [ladder: all simplify-in-place] → [comments → defensive]
-
-Per-File Results (each cut shows what replaces it):
-  path/to/file1.ts
-    - Ladder/delete: custom DatePicker (48 lines) → <input type="date"> (native), flatpickr import removed
-    - Dead code: 3 removed (lines X-Y, A-B, C) → nothing (unreachable)
-    - Excessive complexity: 1 simplified (nested ternary at L42 → if/else)
-    - Performance: 1 (line N: list scan → set lookup, O(n²)→O(n), behavior identical)
-    - Skipped (preserved): 2 (defensive null check at boundary; commented WHY at L88)
-
-  path/to/file2.py
-    - Obvious comments: 5 removed → nothing
-    - Over-defensive: 1 simplified (redundant isinstance on typed param)
-
-Tests Ledger (category 9; one row per test declaration marked D/C/F, proofs run in Phase 4b):
-  | Test | Mark | Keeper / reason | Proof |
-  |---|---|---|---|
-  | `foo.test.ts > reads the source for "export"` | D | source grep; `foo.test.ts > exports parse()` owns the contract | mutation parse.ts `return tokens` -> `return []`: candidate green, keeper red; restored sha-equal |
-  | `skill.test.ts > mentions the gate` | D | prose pin on SKILL.md | assertion line + repo prose rule (no mutation applies) |
-
-Quality Gates:
-  - Regression tests: PASS (12 tests, 0 failed)
-  - Lint: PASS
-  - Typecheck (lsp_diagnostics + project): PASS (0 new errors on changed files)
-  - Unit/integration tests: PASS (45 tests, 0 failed)
-  - Static/security scan: N/A (not configured)
-
-Critical Review:
-  - Safety: PASS
-  - Behavior: PASS
-  - Quality: PASS
-
-Issues Found & Fixed:
-  - [None] OR [Issue description → Fix applied]
-
-Net Impact:
-  - LOC: -74 (removed 91, added 17)
-  - Dependencies: -1 (flatpickr removed; native <input type="date"> used)
-  - Files deleted: 1 (src/date-picker-wrapper.ts — platform-native replacement)
-
-Remaining Risks / Deferred (this section is the debt ledger):
-  - [None] OR [e.g., "boundary violation in module X flagged but not refactored — needs human judgment"]
-  - `debt:` markers kept this pass: [None] OR [file:line — ceiling → upgrade trigger]
-
-Final Status: CLEAN | ISSUES FIXED | REQUIRES ATTENTION
-```
+Report with these sections:
+- `Scope` & `Files`: branch diff vs `merge-base main` or explicit file list.
+- `Behavior Lock`: existing coverage, added gate-passing tests (naming contracts), baseline status (note any baseline-red tests, never deleted).
+- `Cleanup Plan` & `Per-File Results`: ladder decisions + category cuts (before → after, skipped items with reason).
+- `Tests Ledger` (category 9): `| Test | Mark | Keeper / reason | Proof |` (one row per `D`/`C`/`F` with Phase 4b proof receipt).
+- `Quality Gates` & `Critical Review`: PASS/FAIL/`N/A` for all 5 gates + Safety/Behavior/Quality checks.
+- `Issues Found & Fixed`, `Net Impact` (LOC, deps, deleted files), `Remaining Risks / Deferred` (including `debt:` markers), and `Final Status` (`CLEAN` | `ISSUES FIXED` | `REQUIRES ATTENTION`).
 
 ---
 
@@ -338,7 +266,7 @@ Final Status: CLEAN | ISSUES FIXED | REQUIRES ATTENTION
 - When a tool call fails, retry with adjusted parameters.
 - Never silently skip a failed tool call.
 - Never claim a gate passed without running it and reading the output.
-- If correctness depends on further inspection, keep using `lsp_diagnostics`, the test runner, and direct file reads until the result is grounded.
+- If correctness depends on further inspection, keep using the project's type-checker, test runner, and direct `read_file` inspections until the result is grounded.
 
 ---
 

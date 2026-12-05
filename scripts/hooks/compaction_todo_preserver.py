@@ -8,7 +8,9 @@ from scripts.hooks.engine import BaseHook
 from scripts.hooks.models import HookContext, HookResult
 
 
-def get_compaction_todo_messages(payload: dict, conversation_id: str = "") -> list[dict]:
+def get_compaction_todo_messages(
+    payload: dict, conversation_id: str = ""
+) -> list[dict]:
     """
     On high invocation numbers (>= 15, suggesting context compaction),
     checks active plans bound via .omo/boulder.json for unchecked TODOs and returns

@@ -53,8 +53,8 @@ lw '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"lazyweb_sear
   `lw '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}'`.
 - Response shape: `result.content[].text` is a JSON STRING; parse it and read `results[]`.
   Each result carries `companyName`, `category`, and a signed `imageUrl`.
-- Download the strongest hits and VIEW them; a list of URLs you never opened is not
-  research: `curl -s -o /tmp/lazyweb-refs/<company>.png "<imageUrl>"`.
+- Download the strongest hits and VIEW them with `read_file`; a list of URLs you never opened is not
+  research: `curl -s -o .scratch/lazyweb-refs/<company>.png "<imageUrl>"` (or `$env:TEMP\lazyweb-refs\<company>.png`).
 - Tool names rotate: responses may carry a `deprecation_notice` naming a newer research
   tool (e.g. `lazyweb_generate_report`). If a call fails or is flagged deprecated, run
   `tools/list` and call the currently advertised tool through the same `lw` function.

@@ -5,6 +5,12 @@ from dataclasses import dataclass
 
 from scripts.hooks.utils import get_home_dir, resolve_path
 
+SKILL_ALIASES: dict[str, str] = {
+    "git-master": "git",
+    "start-work": "ulw-execute",
+    "ultraresearch": "ulw-research",
+}
+
 
 @dataclass(frozen=True)
 class SkillDefinition:
@@ -14,6 +20,8 @@ class SkillDefinition:
 
 
 class SkillResolver:
+    SKILL_ALIASES: dict[str, str] = SKILL_ALIASES
+
     def __init__(self, search_roots: list[str] | None = None) -> None:
         self.custom_search_roots = search_roots
         self._cache: dict[tuple[str, tuple[str, ...], str], SkillDefinition | None] = {}
@@ -68,14 +76,45 @@ class SkillResolver:
                 pass
 
         # 3. User config skills
-        paths.append(os.path.join(home, ".gemini", "config", "skills", skill_name, "SKILL.md"))
+        paths.append(
+            os.path.join(home, ".gemini", "config", "skills", skill_name, "SKILL.md")
+        )
+        paths.append(os.path.join(home, ".agents", "skills", skill_name, "SKILL.md"))
 
         # 4. Builtin skills
         paths.append(
-            os.path.join(home, ".gemini", "antigravity", "builtin", "skills", skill_name, "SKILL.md")
+            os.path.join(
+                home,
+                ".gemini",
+                "antigravity",
+                "builtin",
+                "skills",
+                skill_name,
+                "SKILL.md",
+            )
         )
 
         return paths
+
+    def _load_skill(
+        self,
+        skill_name: str,
+        workspace_paths: list[str] | None = None,
+        cwd: str | None = None,
+    ) -> SkillDefinition | None:
+        search_paths = self.get_search_paths(skill_name, workspace_paths, cwd)
+        for raw_path in search_paths:
+            resolved = resolve_path(raw_path)
+            if os.path.isfile(resolved):
+                try:
+                    with open(resolved, "r", encoding="utf-8", errors="ignore") as f:
+                        content = f.read()
+                    return SkillDefinition(
+                        name=skill_name, path=resolved, content=content
+                    )
+                except OSError:
+                    pass
+        return None
 
     def resolve_skill(
         self,
@@ -93,21 +132,19 @@ class SkillResolver:
         if cache_key in self._cache:
             return self._cache[cache_key]
 
-        search_paths = self.get_search_paths(skill_name, workspace_paths, cwd)
-        for raw_path in search_paths:
-            resolved = resolve_path(raw_path)
-            if os.path.isfile(resolved):
-                try:
-                    with open(resolved, "r", encoding="utf-8", errors="ignore") as f:
-                        content = f.read()
-                    defn = SkillDefinition(name=skill_name, path=resolved, content=content)
-                    self._cache[cache_key] = defn
-                    return defn
-                except OSError:
-                    pass
+        defn = self._load_skill(skill_name, workspace_paths, cwd)
+        if defn is None and skill_name in self.SKILL_ALIASES:
+            canonical = self.SKILL_ALIASES[skill_name]
+            if canonical and canonical != skill_name:
+                canonical_key = (canonical, wp_tuple, cwd_str)
+                if canonical_key in self._cache:
+                    defn = self._cache[canonical_key]
+                else:
+                    defn = self._load_skill(canonical, workspace_paths, cwd)
+                    self._cache[canonical_key] = defn
 
-        self._cache[cache_key] = None
-        return None
+        self._cache[cache_key] = defn
+        return defn
 
     def format_instruction_block(
         self,

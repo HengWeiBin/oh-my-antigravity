@@ -5,20 +5,21 @@ description: "Call Prometheus subagent directly to execute tasks. Trigger when t
 
 # Call Prometheus
 
-This skill automates the packaging of your message and forwards it directly to the Prometheus subagent.
+This skill forwards the user's planning request directly to the `prometheus` subagent (Strategic Planner, paired with `ulw-plan`).
 
 ## Instructions
 
 When this skill is loaded, do the following:
-1. Extract the core task or message provided by the user.
-2. Formulate a call to the `invoke_subagent` tool with the following configurations:
-   - **TypeName**: `prometheus`
-   - **Role**: `Prometheus - Planner`
-   - **Prompt**:
+1. Extract the core planning goal or message provided by the user.
+2. Call `invoke_subagent` with flat canonical parameters:
+   - `TypeName`: `"prometheus"`
+   - `Role`: `"Prometheus - Planner"`
+   - `Workspace`: `"inherit"`
+   - `Prompt`:
      ```text
-     [User's Message]
+     [User's Message — include /ulw-plan context or target spec/plan scope if applicable]
      ```
-3. Do NOT execute any other operations (such as file edits, command execution, or other tool calls) that are not explicitly specified by the Subagent or the User.
-4. Execute the `invoke_subagent` tool immediately.
-5. If the Subagent asks the user any questions, the main Agent must forward the questions directly to the user and is strictly forbidden from answering them on the user's behalf.
-6. When the Prometheus Subagent is ready and returns a Plan (e.g., a path to a markdown plan), the main Agent must NOT perform redundant validation, exploration, or regenerate any implementation plans on top of it. Simply report the path of the Plan directly to the user.
+3. Do NOT perform duplicate exploration, file edits (`write_file`, `edit_file`), or `run_command` work yourself unless explicitly requested by Prometheus or the user.
+4. Wait for Prometheus to report back via `send_message` (do not poll).
+5. If Prometheus asks the user any clarifying questions, forward those questions in plain text directly to the user and wait for the user's answer—never answer on the user's behalf.
+6. When Prometheus returns a plan path (e.g., `.omo/plans/<slug>.md`), do NOT re-validate, re-explore, or regenerate the plan—report the plan path directly to the user and note `ulw-execute` as the execution follow-up.

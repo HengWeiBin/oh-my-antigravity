@@ -147,7 +147,7 @@ log.progress('brute-forcing').status('attempt %d' % i)
 ### Reproduce a crash with a specific input
 
 ```python
-# /tmp/debug-repro.py
+# .scratch/debug-repro.py
 from pwn import *
 context.binary = './target'
 
@@ -162,13 +162,13 @@ log.success(f'confirmed crash (exit {p.poll()})')
 Journal this script path. Run it as your "red test":
 
 ```bash
-python /tmp/debug-repro.py
+python .scratch/debug-repro.py
 ```
 
 ### Fuzz harness for a suspected input class
 
 ```python
-# /tmp/debug-fuzz.py
+# .scratch/debug-fuzz.py
 from pwn import *
 import random
 
@@ -185,7 +185,7 @@ for i in range(1000):
         crashes.append((payload, p.poll()))
         log.success(f'iter {i}: crash sig={-p.poll()}')
 
-open('/tmp/debug-crashes.txt', 'w').write(repr(crashes))
+open('.scratch/debug-crashes.txt', 'w').write(repr(crashes))
 log.info(f'found {len(crashes)} crashes')
 ```
 
@@ -252,8 +252,8 @@ This is the best way to debug a specific crash repeatably — pwntools drives in
 
 ```bash
 # Remove pwntools debug scripts
-rm -f /tmp/debug-*.py
-rm -f /tmp/debug-crashes.txt
+rm -f .scratch/debug-*.py
+rm -f .scratch/debug-crashes.txt
 
 # Kill orphan target processes from failed runs
 pkill -f './target' || true     # adjust to actual binary name

@@ -49,12 +49,19 @@ def check_plan_format(
         return None
 
     # Skip review files under .omo/plans/reviews/ or ending with -review.md / .review.md
-    if ".omo/plans/reviews/" in normalized_path or normalized_path.endswith(("-review.md", ".review.md")):
+    if ".omo/plans/reviews/" in normalized_path or normalized_path.endswith(
+        ("-review.md", ".review.md")
+    ):
         return None
 
     content = ""
     if tool_name in ("write_to_file", "write_file") and not tool_input.get("Append"):
-        content = tool_input.get("CodeContent") or tool_input.get("Content") or tool_input.get("content") or ""
+        content = (
+            tool_input.get("CodeContent")
+            or tool_input.get("Content")
+            or tool_input.get("content")
+            or ""
+        )
     else:
         resolved_target = resolve_path(target_file, cwd or None)
         try:
@@ -72,7 +79,9 @@ def check_plan_format(
 
     if "## Todos" not in missing_sections:
         # Extract Todos section to check for checkboxes
-        todos_match = re.search(r"## todos\s*(.*?)(?=\n## |\Z)", content, re.IGNORECASE | re.DOTALL)
+        todos_match = re.search(
+            r"## todos\s*(.*?)(?=\n## |\Z)", content, re.IGNORECASE | re.DOTALL
+        )
         if todos_match:
             todos_content = todos_match.group(1)
             if not CHECKBOX_RE.search(todos_content):
@@ -115,7 +124,9 @@ class PlanFormatValidatorHook(BaseHook):
             "edit_file",
         ]:
             return HookResult()
-        warning = check_plan_format(context.tool_name, context.tool_input, None, cwd=context.cwd)
+        warning = check_plan_format(
+            context.tool_name, context.tool_input, None, cwd=context.cwd
+        )
         if warning:
             return HookResult(additional_context=warning)
         return HookResult()

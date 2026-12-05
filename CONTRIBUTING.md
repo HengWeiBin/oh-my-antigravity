@@ -101,15 +101,20 @@ Development dependencies like `pytest` and `ruff` are strictly for testing and l
 
 ### Implementing a Hook
 
-Hooks derive from `BaseHook` in `scripts/hooks/base.py`:
+Hooks derive from `BaseHook` in `scripts/hooks/engine.py`:
 
 ```python
-from scripts.hooks.base import BaseHook, HookContext, HookResult
+from scripts.hooks.engine import BaseHook
+from scripts.hooks.models import HookContext, HookResult
 
 class MyCustomHook(BaseHook):
-    def process(self, context: HookContext) -> HookResult:
+    @property
+    def name(self) -> str:
+        return "my_custom_hook"
+
+    def execute(self, context: HookContext) -> HookResult:
         # Perform standard-library logic
-        return HookResult.noop()
+        return HookResult()
 ```
 
 ---
@@ -138,15 +143,12 @@ mainAgent: false
 subagent: true
 commandExecutionPolicy: auto
 model: inherit
-enable_mcp_tools: true
+inheritMcp: true
 inheritCustomizations: true
 tools:
-  - view_file
-  - grep_search
-  - list_dir
-  - find_by_name
-  - write_to_file
-  - replace_file_content
+  - read_file
+  - write_file
+  - edit_file
   - run_command
 skills:
   - programming

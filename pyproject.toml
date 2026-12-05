@@ -1,10 +1,13 @@
 [project]
 name = "oh-my-antigravity"
-version = "0.7.0"
+version = "0.8.0"
 description = "The ultimate agent orchestration harness for Google Antigravity 2.0, ported from oh-my-openagent."
 readme = "README.md"
 requires-python = ">=3.13"
-dependencies = [
+dependencies = []
+
+[dependency-groups]
+dev = [
     "pytest>=9.1.1",
-    "ruff>=0.15.22",
+    "ruff>=0.17.6",
 ]

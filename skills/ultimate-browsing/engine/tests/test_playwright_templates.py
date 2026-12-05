@@ -153,7 +153,7 @@ class PlaywrightTemplateErrorHandling(unittest.TestCase):
                     template_name,
                     {
                         "url": "https://example.com/article",
-                        "profileDir": "/tmp/ultimate-browsing-test-profile",
+                        "profileDir": os.path.join(tempfile.gettempdir(), "ultimate-browsing-test-profile"),
                         "headless": True,
                     },
                 )
@@ -170,7 +170,7 @@ class PlaywrightTemplateErrorHandling(unittest.TestCase):
                     template_name,
                     {
                         "url": "https://example.com/article",
-                        "profileDir": "/tmp/ultimate-browsing-test-profile",
+                        "profileDir": os.path.join(tempfile.gettempdir(), "ultimate-browsing-test-profile"),
                         "headless": True,
                     },
                     include_working_extra=True,
@@ -188,7 +188,7 @@ class PlaywrightTemplateErrorHandling(unittest.TestCase):
                     template_name,
                     {
                         "url": "https://example.com/article",
-                        "profileDir": "/tmp/ultimate-browsing-test-profile",
+                        "profileDir": os.path.join(tempfile.gettempdir(), "ultimate-browsing-test-profile"),
                         "headless": True,
                     },
                     include_broken_extra=True,
@@ -206,7 +206,7 @@ class PlaywrightTemplateErrorHandling(unittest.TestCase):
                     template_name,
                     {
                         "url": "https://example.com/article",
-                        "profileDir": "/tmp/ultimate-browsing-test-profile",
+                        "profileDir": os.path.join(tempfile.gettempdir(), "ultimate-browsing-test-profile"),
                         "headless": True,
                     },
                     include_internal_missing_extra=True,
@@ -226,7 +226,7 @@ class PlaywrightTemplateErrorHandling(unittest.TestCase):
                         template_name,
                         {
                             "url": "https://example.com/article",
-                            "profileDir": "/tmp/ultimate-browsing-test-profile",
+                            "profileDir": os.path.join(tempfile.gettempdir(), "ultimate-browsing-test-profile"),
                             "headless": True,
                         },
                         include_working_extra=include_working_extra,
@@ -245,7 +245,7 @@ class PlaywrightTemplateErrorHandling(unittest.TestCase):
                     template_name,
                     {
                         "url": "https://example.com/article",
-                        "profileDir": "/tmp/ultimate-browsing-test-profile",
+                        "profileDir": os.path.join(tempfile.gettempdir(), "ultimate-browsing-test-profile"),
                         "headless": True,
                         "waitSelector": "article.ready",
                     },
@@ -264,7 +264,7 @@ class PlaywrightTemplateErrorHandling(unittest.TestCase):
                     template_name,
                     {
                         "url": "https://example.com/article",
-                        "profileDir": "/tmp/ultimate-browsing-test-profile",
+                        "profileDir": os.path.join(tempfile.gettempdir(), "ultimate-browsing-test-profile"),
                         "headless": True,
                     },
                     env_overrides={"PW_FAKE_CLOSE_FAIL": "1"},

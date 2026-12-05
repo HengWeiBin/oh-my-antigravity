@@ -59,13 +59,17 @@ def is_exempt_path(norm_path: str, raw_payload: dict[str, Any]) -> bool:
     brain_dir = raw_payload.get("brainDir") or raw_payload.get("brain_dir")
     exempt_roots = [
         artifact_dir,
-        os.path.dirname(artifact_dir) if isinstance(artifact_dir, str) and artifact_dir else None,
+        os.path.dirname(artifact_dir)
+        if isinstance(artifact_dir, str) and artifact_dir
+        else None,
         brain_dir,
     ]
     for root in exempt_roots:
         if isinstance(root, str) and root:
             norm_root = normalize_path(root)
-            if norm_path == norm_root or norm_path.startswith(norm_root.rstrip("/") + "/"):
+            if norm_path == norm_root or norm_path.startswith(
+                norm_root.rstrip("/") + "/"
+            ):
                 return True
 
     return False
@@ -79,20 +83,51 @@ def find_transcript_paths(context: HookContext) -> list[str]:
     brain_dir = (
         payload.get("brainDir")
         or payload.get("brain_dir")
-        or (os.path.dirname(artifact_dir) if isinstance(artifact_dir, str) and artifact_dir else None)
+        or (
+            os.path.dirname(artifact_dir)
+            if isinstance(artifact_dir, str) and artifact_dir
+            else None
+        )
     )
 
     candidates: list[Any] = [payload.get("transcriptPath")]
     if isinstance(artifact_dir, str) and artifact_dir:
-        candidates.append(os.path.join(artifact_dir, ".system_generated", "logs", "transcript.jsonl"))
+        candidates.append(
+            os.path.join(artifact_dir, ".system_generated", "logs", "transcript.jsonl")
+        )
         if conversation_id:
-            candidates.append(os.path.join(artifact_dir, conversation_id, ".system_generated", "logs", "transcript.jsonl"))
+            candidates.append(
+                os.path.join(
+                    artifact_dir,
+                    conversation_id,
+                    ".system_generated",
+                    "logs",
+                    "transcript.jsonl",
+                )
+            )
     if isinstance(brain_dir, str) and brain_dir and conversation_id:
-        candidates.append(os.path.join(brain_dir, conversation_id, ".system_generated", "logs", "transcript.jsonl"))
+        candidates.append(
+            os.path.join(
+                brain_dir,
+                conversation_id,
+                ".system_generated",
+                "logs",
+                "transcript.jsonl",
+            )
+        )
     if conversation_id:
         home = os.path.expanduser("~")
         candidates.append(
-            os.path.join(home, ".gemini", "antigravity", "brain", conversation_id, ".system_generated", "logs", "transcript.jsonl")
+            os.path.join(
+                home,
+                ".gemini",
+                "antigravity",
+                "brain",
+                conversation_id,
+                ".system_generated",
+                "logs",
+                "transcript.jsonl",
+            )
         )
 
     existing: list[str] = []
@@ -108,8 +143,18 @@ def extract_tool_calls(obj: Any) -> list[tuple[str, dict[str, Any]]]:
     """Recursively extract (tool_name, tool_args) tuples from transcript JSON structures."""
     calls: list[tuple[str, dict[str, Any]]] = []
     if isinstance(obj, dict):
-        name = obj.get("name") or obj.get("toolName") or obj.get("tool_name") or obj.get("tool")
-        args = obj.get("args") or obj.get("input") or obj.get("arguments") or obj.get("tool_input")
+        name = (
+            obj.get("name")
+            or obj.get("toolName")
+            or obj.get("tool_name")
+            or obj.get("tool")
+        )
+        args = (
+            obj.get("args")
+            or obj.get("input")
+            or obj.get("arguments")
+            or obj.get("tool_input")
+        )
         if isinstance(name, str):
             if isinstance(args, dict):
                 calls.append((name.lower(), args))
@@ -127,7 +172,13 @@ def extract_tool_calls(obj: Any) -> list[tuple[str, dict[str, Any]]]:
                 calls.extend(extract_tool_calls(tc))
 
         for k, v in obj.items():
-            if k not in ("tool_calls", "args", "input", "arguments", "tool_input") and isinstance(v, (dict, list)):
+            if k not in (
+                "tool_calls",
+                "args",
+                "input",
+                "arguments",
+                "tool_input",
+            ) and isinstance(v, (dict, list)):
                 calls.extend(extract_tool_calls(v))
 
     elif isinstance(obj, list):
@@ -195,7 +246,10 @@ class WriteExistingFileGuardHook(BaseHook):
         if context.tool_name not in ("write_to_file", "write_file"):
             return HookResult(decision="allow")
 
-        if context.tool_name == "write_file" and context.tool_input.get("Append") is True:
+        if (
+            context.tool_name == "write_file"
+            and context.tool_input.get("Append") is True
+        ):
             return HookResult(decision="allow")
 
         if not is_overwrite_requested(context.tool_input):
@@ -232,7 +286,9 @@ class WriteExistingFileGuardHook(BaseHook):
         norm_target = normalize_path(resolved_target)
         norm_raw = normalize_path(target_file)
 
-        if is_exempt_path(norm_target, context.raw_payload) or is_exempt_path(norm_raw, context.raw_payload):
+        if is_exempt_path(norm_target, context.raw_payload) or is_exempt_path(
+            norm_raw, context.raw_payload
+        ):
             return HookResult(decision="allow")
 
         # Inspect transcript.jsonl for prior view_file or write_to_file

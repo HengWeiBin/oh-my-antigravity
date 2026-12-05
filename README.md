@@ -4,11 +4,11 @@
 
 [English](README.md) | [繁體中文](README.zh-TW.md)
 
-[![Antigravity](https://img.shields.io/badge/Antigravity-2.36.0%2B-blue?logo=google&style=flat-square)](https://github.com/HengWeiBin/oh-my-antigravity)
+[![Antigravity](https://img.shields.io/badge/Antigravity-2.38.0%2B-blue?logo=google&style=flat-square)](https://github.com/HengWeiBin/oh-my-antigravity)
 [![Python](https://img.shields.io/badge/Python-3.13%2B-blue?logo=python&logoColor=white&style=flat-square)](https://www.python.org/)
 [![License](https://img.shields.io/badge/License-MIT-green.svg?style=flat-square)](LICENSE)
 [![Tests](https://img.shields.io/badge/Tests-Passing-brightgreen?style=flat-square)](https://github.com/HengWeiBin/oh-my-antigravity/actions)
-[![Release](https://img.shields.io/badge/Release-v0.7.0-orange?style=flat-square)](https://github.com/HengWeiBin/oh-my-antigravity/releases)
+[![Release](https://img.shields.io/badge/Release-v0.8.0-orange?style=flat-square)](https://github.com/HengWeiBin/oh-my-antigravity/releases)
 
 </div>
 
@@ -18,7 +18,7 @@
 
 **Oh-My-Antigravity** is the premier multi-agent orchestration harness engineered specifically for **Google Antigravity 2.0**.
 
-Ported and redesigned from [`code-yeongyu/oh-my-openagent`](https://github.com/code-yeongyu/oh-my-openagent), `oh-my-antigravity` transforms Antigravity into a coordinated software engineering team. It features a unified, zero-overhead Python lifecycle hook engine, strict role-based permission boundaries, and 11 specialized agent personas equipped with 47 turnkey domain skills.
+Ported and redesigned from [`code-yeongyu/oh-my-openagent`](https://github.com/code-yeongyu/oh-my-openagent), `oh-my-antigravity` transforms Antigravity into a coordinated software engineering team. It features a unified, zero-overhead Python lifecycle hook engine, strict role-based permission boundaries, and 11 specialized agent personas equipped with 36 turnkey domain skills.
 
 ### Key Pillars
 
@@ -106,10 +106,10 @@ Antigravity invokes `oh-my-antigravity` through a multi-phase interceptor pipeli
    - Executes at the beginning of each user turn.
    - Enforces todo/plan continuation, agent reminders, keyword triggers, and dynamically mounts requested skills matching slash-command syntax. (`AGENTS.md` and behavioral rules are loaded natively by Antigravity).
 3. **PreToolUse (`scripts/pre_tool_use.py`)**:
-   - Intercepts mutating tool operations (`write_file`, `edit_file`, `write_to_file`, `replace_file_content`, `multi_replace_file_content`, `run_command`).
+   - Intercepts mutating tool operations (`write_file`, `edit_file`, `run_command`, with legacy aliases still guarded in policy).
    - Enforces role-based permissions: orchestrators cannot edit source code directly; workers cannot modify plugin manifests or task states.
 4. **PostToolUse (`scripts/post_tool_use.py`)**:
-   - Fires upon completion of subagent invocations or file modifications (`write_file`, `edit_file`, `write_to_file`, `replace_file_content`, `multi_replace_file_content`).
+   - Fires upon completion of subagent invocations or file operations (`invoke_subagent`, `write_file`, `edit_file`, `read_file`).
    - Enforces the 4-Phase Verification Protocol, checks plan format compliance, validates source code comments via comment checker, and alerts on empty responses.
 5. **Stop (`scripts/stop.py`)**:
    - Runs during session shutdown or task conclusion to clean scratch files, log session metrics, and enforce plan continuation.
@@ -186,7 +186,7 @@ sequenceDiagram
     rect rgb(245, 255, 245)
         note over Orch,Worker: Phase C: Delegation & Implementation
         Orch->>Worker: invoke_subagent(Hephaestus: Implement Task 1)
-        Worker->>Hooks: PreToolUse (write_to_file / replace_file_content)
+        Worker->>Hooks: PreToolUse (write_file / edit_file)
         Hooks-->>Worker: Gate Passed (Worker Role Permitted)
         Worker->>Hooks: PreToolUse (run_command: tests & linters)
         Hooks-->>Worker: Gate Passed
@@ -210,23 +210,23 @@ sequenceDiagram
 
 | Agent | Type / Role | Model Tier | Description | Permitted Tools Scope |
 |---|---|---|---|---|
-| **`sisyphus`** | Lead Orchestrator | `inherit` | Primary workflow coordinator. Plans, breaks down epics, delegates tasks to workers, and tracks completion. Blocked from editing source code. | `read_file`, `view_file`, `grep_search`, `list_dir`, `find_by_name`, `read_url_content`, `search_web`, `invoke_subagent`, `manage_task`, `define_subagent`, `manage_subagents`, `.md` / `.omo/` writes (`write_file`, `edit_file`, etc.). |
-| **`atlas`** | Master Orchestrator | `flash` | Relentless execution driver. Tracks multi-item todo lists and work plans, continuously delegating until all checklist tasks are 100% finished. | Read tools (`read_file`, `view_file`), web search, `invoke_subagent`, task management, `.md` / plan state updates (`write_file`, `edit_file`, etc.). |
-| **`prometheus`** | Strategic Planner | `flash` | Strategic planning consultant. Investigates conventions, gathers codebase facts, and synthesizes complete, decision-complete work plans. | Read tools (`read_file`, `view_file`), web search, `invoke_subagent`, task management, `.md` / plan documentation (`write_file`, `edit_file`, etc.). |
-| **`metis`** | Pre-Planning Consultant | `flash` | Pre-planning analyst. Scrutinizes requirements before planning starts to prevent over-engineering, scope creep, and ambiguous specifications. | Read-only inspection tools (`read_file`, `view_file`, `grep_search`, `list_dir`, `find_by_name`, `read_url_content`, `search_web`). |
-| **`momus`** | Plan Reviewer | `flash` | Hostile plan auditor. Ruthlessly challenges assumptions, spots missing files, identifies unexecutable steps, and exposes blind spots. | Read-only inspection tools (`read_file`, `view_file`, `grep_search`, `list_dir`, `find_by_name`, `read_url_content`, `search_web`). |
-| **`hephaestus`** | Deep Worker | `flash` | Senior staff autonomous engineer. Handles complex, multi-step implementations, architectural refactors, and test suites end-to-end. | Full tool access: all read tools (`read_file`, `view_file`), file edits (`write_file`, `edit_file`, `write_to_file`, `replace_file_content`), command execution (`run_command`), subagents. Config-protected. |
-| **`sisyphus-junior`** | Task Executor | `flash` | Fast, disciplined executor focused on bite-sized implementations, bug fixes, and surgical edits with strict adherence to instructions. | Full tool access: all read tools (`read_file`, `view_file`), file edits (`write_file`, `edit_file`, `write_to_file`, `replace_file_content`), command execution (`run_command`). Config-protected. |
-| **`explore`** | Contextual Search | `flash` | Lightning-fast codebase researcher. Locates symbol definitions, implementation files, and usages without modifying files. | Read-only exploration (`read_file`, `view_file`, `grep_search`, `list_dir`, `find_by_name`, `read_url_content`, `search_web`). |
-| **`librarian`** | Docs & OSS Specialist | `flash` | External research specialist. Fetches official documentation, external package references, and open-source implementation patterns. | Read-only web and local inspection (`read_file`, `view_file`, `grep_search`, `list_dir`, `find_by_name`, `read_url_content`, `search_web`). |
-| **`oracle`** | Architecture Advisor | `flash` | Strategic technical advisor. Provides deep reasoning for architectural trade-offs, deadlock resolution, security postures, and system debugging. | Read-only analytical tools (`read_file`, `view_file`, `grep_search`, `list_dir`, `find_by_name`, `read_url_content`, `search_web`). |
-| **`multimodal-looker`**| Media Analyst | `flash` | Visual inspector for UI screenshots, architecture diagrams, PDF documentation, and visual regression artifacts. | Read-only media & file inspection (`read_file`, `view_file`, `grep_search`, `list_dir`, `find_by_name`, `read_url_content`, `search_web`). |
+| **`sisyphus`** | Lead Orchestrator | `inherit` | Primary workflow coordinator. Plans, breaks down epics, delegates tasks to workers, and tracks completion. Blocked from editing source code. | `read_file`, `search_web`, `run_command`, `invoke_subagent`, `manage_task`, `define_subagent`, `manage_subagents`, `send_message`, `.md` / `.omo/` writes (`write_file`, `edit_file`). |
+| **`atlas`** | Master Orchestrator | `inherit` | Relentless execution driver. Tracks multi-item todo lists and work plans, continuously delegating until all checklist tasks are 100% finished. | `read_file`, `search_web`, `run_command`, `invoke_subagent`, `manage_task`, `define_subagent`, `manage_subagents`, `send_message`, `.md` / `.omo/` plan updates (`write_file`, `edit_file`). |
+| **`prometheus`** | Strategic Planner | `inherit` | Strategic planning consultant. Investigates conventions, gathers codebase facts, and synthesizes complete, decision-complete work plans. | `read_file`, `search_web`, `run_command`, `manage_task`, `.md` / `.omo/` plan documentation (`write_file`, `edit_file`). |
+| **`metis`** | Pre-Planning Consultant | `inherit` | Pre-planning analyst. Scrutinizes requirements before planning starts to prevent over-engineering, scope creep, and ambiguous specifications. | Read-only inspection tools (`read_file`, `search_web`). |
+| **`momus`** | Plan Reviewer | `inherit` | Hostile plan auditor. Ruthlessly challenges assumptions, spots missing files, identifies unexecutable steps, and exposes blind spots. | Read-only inspection tools (`read_file`, `search_web`). |
+| **`hephaestus`** | Deep Worker | `inherit` | Senior staff autonomous engineer. Handles complex, multi-step implementations, architectural refactors, and test suites end-to-end. | Full worker access: `read_file`, `write_file`, `edit_file`, `run_command`, `search_web`, `invoke_subagent`, `manage_task`, `define_subagent`, `manage_subagents`, `send_message`. Config-protected. |
+| **`sisyphus-junior`** | Task Executor | `flash` | Fast, disciplined executor focused on bite-sized implementations, bug fixes, and surgical edits with strict adherence to instructions. | Full worker access: `read_file`, `write_file`, `edit_file`, `run_command`, `search_web`, `invoke_subagent`, `manage_task`, `define_subagent`, `manage_subagents`, `send_message`. Config-protected. |
+| **`explore`** | Contextual Search | `flash` | Lightning-fast codebase researcher. Locates symbol definitions, implementation files, and usages without modifying files. | Read-only exploration (`read_file`, `run_command`, `search_web`). |
+| **`librarian`** | Docs & OSS Specialist | `flash` | External research specialist. Fetches official documentation, external package references, and open-source implementation patterns. | Read-only web and local inspection (`read_file`, `run_command`, `search_web`). |
+| **`oracle`** | Architecture Advisor | `inherit` | Strategic technical advisor. Provides deep reasoning for architectural trade-offs, deadlock resolution, security postures, and system debugging. | Read-only analytical tools (`read_file`, `search_web`). |
+| **`multimodal-looker`**| Media Analyst | `flash` | Visual inspector for UI screenshots, architecture diagrams, PDF documentation, and visual regression artifacts. | Read-only media & file inspection (`read_file`). |
 
 ---
 
 ## Bundled Skills Catalog
 
-`oh-my-antigravity` includes **47 production skills**. Any skill can be auto-loaded into an agent turn using slash-command syntax (e.g., `/debugging` or `/programming`).
+`oh-my-antigravity` includes **36 production skills**. Any skill can be auto-loaded into an agent turn using slash-command syntax (e.g., `/debugging` or `/programming`).
 
 ### 1. Planning & Strategy
 
@@ -234,13 +234,10 @@ sequenceDiagram
 |---|---|---|
 | `/hyperplan` | `hyperplan` | Hostile multi-agent planning orchestrating 5 competing perspectives for battle-tested blueprints. |
 | `/ulw-plan` | `ulw-plan` | Explore-first planning engine (Prometheus) producing decision-complete execution plans before coding. |
-| `/start-work` | `start-work` | Executes Prometheus work plans with boulder state tracking and Stop-hook resumption. |
-| `/ulw-execute` | `ulw-execute` | Direct boulder-driven plan execution orchestrating parallel worker subagents. |
-| `/mass-ulw` | `mass-ulw` | Massive parallel ultrawork execution swarm running multiple decoupled tasks concurrently. |
+| `/ulw-execute` | `ulw-execute` | Boulder-driven plan execution orchestrating parallel worker subagents (supports `--light` profile for streamlined end-of-plan verification). |
 | `/teammode` | `teammode` | Orchestrates parallel cooperating subagent workers for concurrent workflow execution. |
 | `/ultrawork` | `ultrawork` | Binding ultrawork mode enforcing parallel execution, proactive debugging, and 100% completion. |
 | `/ulw-loop` | `ulw-loop` | Systematic evidence-bound task iteration loop breaking goals into atomic verification steps. |
-| `/pi-goal` | `pi-goal` | Persistent long-running goal tracking, state auditing, and session progress resumption. |
 
 ### 2. Engineering & Modernization
 
@@ -248,7 +245,7 @@ sequenceDiagram
 |---|---|---|
 | `/programming` | `programming` | Modern strict typing (.py, .rs, .ts, .go), parse-don't-validate, zero unwrap/panic, 250 LOC ceiling. |
 | `/frontend` | `frontend` | Production UI/UX design, modern CSS/React architecture, animations, and typography excellence. |
-| `/refactor` | `refactor` | Intelligent code modernization, structural refactoring, and simplification. |
+| `/refactor` | `refactor` | Guides refactoring, cleanup, or restructuring with clear intent gating, parallel codebase mapping, test baselines, and incremental decomposition. |
 | `/remove-ai-slops` | `remove-ai-slops` | Purges repetitive AI code smells, verbose boilerplate, and oversized modules locked by tests. |
 | `/remove-deadcode` | `remove-deadcode` | Safely detects and purges unused code backed by LSP validation and atomic commits. |
 | `/ast-grep` | `ast-grep` | AST-aware structural search and deterministic codemods across 25 programming languages. |
@@ -261,30 +258,24 @@ sequenceDiagram
 |---|---|---|
 | `/eval-integrity` | `eval-integrity` | High-rigor benchmark and LLM-as-a-judge evaluation integrity auditing against contamination. |
 | `/visual-qa` | `visual-qa` | Visual verification across responsive screen widths, pixel diffs, and terminal UI layouts. |
-| `/review-work` | `review-work` | Nuclear 5-agent post-implementation review gate covering correctness, security, and quality. |
-| `/pre-publish-review` | `pre-publish-review`| 16-agent release barrier analyzing all unpublished changes prior to distribution. |
+| `/review-work` | `review-work` | Post-implementation gate review: hands-on manual QA on the real surface plus ONE gate reviewer auditing goal, constraints, quality, security, and QA evidence. |
 | `/debugging` | `debugging` | Hypothesis-driven debugging loop forming ≥3 orthogonal hypotheses with failing regression tests. |
-| `/comment-checker` | `comment-checker` | Intercepts code modifications to flag misleading, stale, or superfluous code comments. |
-| `/ulw-research` | `ulw-research` | Maximum-saturation research swarm orchestrating parallel explore and librarian agents. |
-| `/ultraresearch` | `ultraresearch` | Fast alias for ulw-research deep investigation and exhaustive codebase exploration. |
+| `/ulw-research` | `ulw-research` | Maximum-saturation research swarm orchestrating parallel explore and librarian agents with claim-graph gating. |
 
 ### 4. Browser Automation
 
 | Command | Skill | Description |
 |---|---|---|
-| `/browser` | `browser` | Built-in browser subagent driver for page interaction, rendering, and visual QA verification. |
-| `/agent-browser` | `agent-browser` | Headless browser driver for web testing, form completion, and DOM extraction. |
-| `/dev-browser` | `dev-browser` | Persistent-session browser automation for interactive testing and stateful workflows. |
-| `/ultimate-browsing` | `ultimate-browsing` | Stealth browser automation with WAF/bot bypass, TLS impersonation, and anti-scraping evasion. |
+| `/ultimate-browsing` | `ultimate-browsing` | Stealth browser automation with WAF/bot bypass, platform-native readers, and archive retrieval. |
 
-### 5. Git, Releases & Triage
+### 5. Git, GitHub & Triage
 
 | Command | Skill | Description |
 |---|---|---|
-| `/git-master` | `git-master` | Atomic git commits, clean interactive rebasing, branch squashing, and bisect search. |
+| `/git` | `git` | Local git workflows: atomic commits, worktrees, base sync, interactive rebasing, squashing, and history search (`blame`, `bisect`, `reflog`). |
+| `/github` | `github` | GitHub operations via `gh` CLI and bundled typed Bun CLI: PRs, review threads, CI checks, issues, Actions runs, releases, and branch rulesets. |
 | `/github-triage` | `github-triage` | Read-only triage for GitHub issues and PRs with evidence-backed Markdown reports. |
-| `/work-with-pr` | `work-with-pr` | End-to-end PR workflow inside isolated task worktrees with CI gates and automatic merging. |
-| `/publish` | `publish` | Automated release pipeline triggering GitHub Actions and verifying deployment artifacts. |
+| `/work-with-pr` | `work-with-pr` | End-to-end PR workflow inside isolated task worktrees with CI gates, review loop, and automatic merging. |
 | `/get-unpublished-changes` | `get-unpublished-changes` | Computes diffs between HEAD and published package registry versions. |
 
 ### 6. Antigravity System Tools & Extended Specialists
@@ -293,15 +284,13 @@ sequenceDiagram
 |---|---|---|
 | `/antigravity-hooks` | `antigravity-hooks` | Guide and best practices for creating, configuring, and testing Antigravity hooks. |
 | `/antigravity-subagents`| `antigravity-subagents`| Blueprint for subagent definitions, YAML frontmatter, tool whitelists, and lifecycle states. |
-| `/lsp` | `lsp` | Language Server Protocol diagnostics, symbol navigation, and rename verification. |
 | `/lsp-setup` | `lsp-setup` | Language server configuration and installation across 20+ language environments. |
-| `/rules` | `rules` | Behavioral rule injection engine and workspace configuration inspector. |
 | `/init` | `init` | Bootstraps project root `AGENTS.md` instruction indexes for AI engineering teams. |
 | `/init-deep` | `init-deep` | Generates hierarchical multi-level `AGENTS.md` architecture guides. |
 | `/call-atlas` | `call-atlas` | Direct invocation trigger routing execution tasks directly to Atlas orchestrator. |
 | `/call-prometheus` | `call-prometheus` | Direct invocation trigger routing architectural planning to Prometheus. |
 | `/coding-agent-sessions`| `coding-agent-sessions`| Searches and reconstructs past agent transcripts, session IDs, and context logs. |
-| `/security-research` | `security-research` | Multi-agent vulnerability hunting, threat modeling, and exploitability verification. |
+| `/security-research` | `security-research` | Evidence-based parallel security audit orchestrating 3 vulnerability hunters and 2 PoC verification engineers to prove exploitability and classify CWE root causes. |
 | `/tech-debt-audit` | `tech-debt-audit` | 9-dimensional technical debt assessment producing prioritized remediation ledgers. |
 | `/omomomo` | `omomomo` | Easter egg module celebrating oh-my-opencode roots and architecture history. |
 
@@ -316,7 +305,7 @@ The plugin manifest declares metadata loaded by Antigravity:
 ```json
 {
   "name": "oh-my-antigravity",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "The ultimate agent orchestration harness for Google Antigravity 2.0, ported from oh-my-openagent.",
   "logo": "assets/logo.svg"
 }
@@ -333,7 +322,7 @@ Configures which lifecycle events and tool matchers trigger interceptor scripts:
 
 ```json
 {
-  "hooks": {
+  "oh-my-antigravity": {
     "SessionStart": [
       {
         "type": "command",
@@ -350,7 +339,7 @@ Configures which lifecycle events and tool matchers trigger interceptor scripts:
     ],
     "PreToolUse": [
       {
-        "matcher": "^(write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content|run_command)$",
+        "matcher": "^(write_file|edit_file|run_command)$",
         "hooks": [
           {
             "type": "command",
@@ -362,7 +351,7 @@ Configures which lifecycle events and tool matchers trigger interceptor scripts:
     ],
     "PostToolUse": [
       {
-        "matcher": "^(invoke_subagent|write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content)$",
+        "matcher": "^(invoke_subagent|write_file|edit_file|read_file)$",
         "hooks": [
           {
             "type": "command",
